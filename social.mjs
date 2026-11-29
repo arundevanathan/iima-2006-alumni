@@ -300,15 +300,15 @@ export const socialScript = String.raw`
     if(!recovery){recovery=document.createElement('div');recovery.dataset.recoveryActions='';form.querySelector('[data-compose-status]').after(recovery);}
     recovery.replaceChildren();
     const failed=photos.filter(p=>p.unavailable||p.failure);
-    if(failed.length){
+    if(failed.length||draft.publishFailed){
       const action=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;recovery.append(b);};
-      action('Retry failed photos',()=>form.requestSubmit());
-      if(photos.some(p=>p.uploaded))action('Publish available photos',()=>{
+      action(failed.length?'Retry failed photos':'Recheck and retry publishing',()=>form.requestSubmit());
+      if(!form.hasAttribute('data-album-edit')&&photos.some(p=>p.uploaded))action('Publish available photos',()=>{
         if(!confirm('Publish only the available photos? You can add the others later.'))return;
         draft.publishAvailable=true;form.requestSubmit();
       });
     }
-    if(photos.length){const exit=document.createElement('button');exit.type='button';exit.textContent='Save draft and exit';exit.onclick=async()=>{try{await persistDraft(form);if(form.closest('dialog'))form.closest('dialog').close();else location.assign('/');}catch{form.querySelector('[data-compose-status]').textContent='Draft could not be saved. Keep this page open.';}};recovery.append(exit);}
+    if(photos.length||form.elements.body.value.trim()||form.elements.title.value.trim()){const exit=document.createElement('button');exit.type='button';exit.textContent='Save draft and exit';exit.onclick=async()=>{try{await persistDraft(form);if(form.closest('dialog'))form.closest('dialog').close();else location.assign('/');}catch{form.querySelector('[data-compose-status]').textContent='Draft could not be saved. Keep this page open.';}};recovery.append(exit);}
     persistDraft(form);
   };
   for(const composer of document.querySelectorAll('[data-compose]')){
@@ -323,7 +323,7 @@ export const socialScript = String.raw`
         const saved=await draftStore(composer,'get');
         if(saved){
           d.photos=await Promise.all(saved.photos.map(async p=>{
-            const file=p.existing?null:await draftFile(composer,p.id);
+            const file=p.existing?null:await draftFile(composer,p.id).catch(()=>null);
             if(!p.existing&&!p.uploaded&&!file){p.unavailable=true;p.failure='Original file missing';}
             return {...p,file,url:file?URL.createObjectURL(file):(p.existing?'/media/post/':'/compose/photo?id=')+p.id+(p.existing?'?w=96':'')};
           }));d.storedFiles=new Set(d.photos.filter(p=>p.file).map(p=>p.id));d.cover=saved.cover;
@@ -709,8 +709,8 @@ export const socialScript = String.raw`
     if(form.matches('[data-compose]')){
       event.preventDefault();
       if(form.dataset.saving)return;
-      await drafts.get(form).loading;
       form.dataset.saving='true';
+      await drafts.get(form).loading;
       const status=form.querySelector('[data-compose-status]');
       const button=form.querySelector('button[type=submit]');
       button.disabled=true;
@@ -720,10 +720,12 @@ export const socialScript = String.raw`
         if(form.hasAttribute('data-album-edit'))check.set('editing','1');
         draft.photos.forEach(p=>check.append('photoId',p.id));
         status.textContent='Checking saved photos…';
+        form.querySelectorAll('input,textarea,button').forEach(c=>c.disabled=true);
         const verified=await request('/compose/check',{method:'POST',body:check});
         if(verified.published){clearTimeout(draft.saveTimer);draft.clearing=true;await draft.saves?.catch(()=>{});await clearDraft(form).catch(()=>{});location.assign(verified.published);return;}
         const ready=new Set(verified.ready);
         for(const p of draft.photos){
+          p.needsNewId=!ready.has(p.id)&&p.uploaded;
           p.unavailable=!ready.has(p.id)&&(p.uploaded||p.unavailable);
           p.uploaded=ready.has(p.id);
           if(p.uploaded){p.failure='';p.unavailable=false;}
@@ -735,12 +737,12 @@ export const socialScript = String.raw`
         const picker=form.elements.images;
         picker.disabled=true;
         form.querySelectorAll('input,textarea,button:not([type=submit])').forEach(control=>{control.disabled=true;});
-        for(const photo of draft.photos.filter(p=>p.unavailable&&!draft.publishAvailable)){
+        for(const photo of draft.photos.filter(p=>p.needsNewId&&!draft.publishAvailable&&!p.existing)){
           if(!photo.file){photo.failure='Original file missing';continue;}
           const old=photo.id;photo.id=crypto.randomUUID();photo.uploaded=false;photo.unavailable=false;photo.failure='';
           if(draft.cover===old)draft.cover=photo.id;
         }
-        await persistDraft(form);
+        await persistDraft(form).catch(()=>{status.textContent='Local draft storage unavailable; keep this page open.';});
         let done=draft.photos.filter(photo=>photo.uploaded).length;
         const pending=draft.publishAvailable?[]:draft.photos.filter(photo=>!photo.uploaded&&photo.file);
         for(let start=0;start<pending.length;start+=3){
@@ -753,11 +755,12 @@ export const socialScript = String.raw`
             status.textContent='Uploaded '+done+' of '+draft.photos.length+' photos…';
           }));
           await persistDraft(form).catch(()=>{});
+          if(pending.slice(start,start+3).every(p=>!p.uploaded))break;
         }
         const failed=draft.photos.filter(p=>!p.uploaded);
-        const partial=draft.publishAvailable;draft.publishAvailable=false;
-        if(failed.length&&(!partial||!done)){
-          for(const p of draft.photos){p.selected=!p.uploaded;if(!p.uploaded){p.unavailable=true;p.failure ||= 'Original file missing';}}
+        const partial=draft.publishAvailable&&!form.hasAttribute('data-album-edit');draft.publishAvailable=false;
+        if(failed.length&&(!partial||!done||!confirm('Publish '+done+' of '+draft.photos.length+' photos? The remaining photos will not be included.'))){
+          for(const p of draft.photos){p.selected=!p.uploaded;if(!p.uploaded){p.unavailable=true;p.failure ||= p.file?'Upload paused — retry':'Original file missing';}}
           await persistDraft(form).catch(()=>{});
           throw new Error(done+' of '+draft.photos.length+' photos ready. '+failed.length+' need attention. Retry failed photos or publish available photos.');
         }
@@ -767,6 +770,7 @@ export const socialScript = String.raw`
         status.textContent=form.hasAttribute('data-album-edit')?'Saving album…':'Publishing memory…';
         // The memory id is fixed per draft, so a retry after an unconfirmed publish never duplicates it.
         const result=await request(form.action,{method:'POST',body:data,timeout:30000});
+        draft.publishFailed=false;
         clearTimeout(draft.saveTimer);draft.clearing=true;await draft.saves?.catch(()=>{});await clearDraft(form).catch(()=>{});
         if(form.hasAttribute('data-album-edit')||!feed){location.assign(result.url);return;}
         if(!feed.querySelector('[data-post]'))feed.replaceChildren();
@@ -781,9 +785,10 @@ export const socialScript = String.raw`
         form.closest('dialog')?.close();
 
       }catch(error){
+        drafts.get(form).publishFailed=true;
         if(Array.isArray(error.unavailablePhotoIds)&&error.unavailablePhotoIds.length){
           const draft=drafts.get(form),bad=new Set(error.unavailablePhotoIds);
-          for(const photo of draft.photos){photo.unavailable=bad.has(photo.id);photo.selected=photo.unavailable;}
+          for(const photo of draft.photos){photo.unavailable=bad.has(photo.id);if(photo.unavailable)photo.uploaded=false;photo.selected=photo.unavailable;}
           await persistDraft(form).catch(()=>{});
           const missing=draft.photos.filter(p=>p.unavailable&&!p.file).length;
           status.textContent=bad.size+' photo(s) unavailable. '+(missing?'Remove highlighted photos without local files or add their originals again. ':'Press Publish memory again to retry only highlighted photos. ')+'To skip them, use Remove selected photos.';
