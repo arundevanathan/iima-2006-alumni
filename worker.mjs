@@ -846,16 +846,18 @@ async function route(req, env, record, setViewer, ctx) {
     if(ids.length>300 || ids.some(x=>! /^[a-f0-9-]{36}$/.test(x))) return invalid('Invalid photo list.');
     const original=await one('SELECT author FROM posts WHERE id=?',key);
     const editing=f.get('editing')==='1';
-    if(original?.author===me&&!editing)return json({published:'/posts/'+key});
+    if(original?.author===me&&!editing){const attached=await all('SELECT id FROM active_uploads WHERE post=? AND owner=?',key,me);return json({published:'/posts/'+key,attached:attached.map(p=>p.id)});}
     if(editing&&original?.author!==me)return missing();
     const rows=await all('SELECT id,post,object_key FROM active_uploads WHERE owner=? AND id IN (SELECT value FROM json_each(?))',me,JSON.stringify(ids));
-    const ready=[],missingObjects=[];
-    for(let i=0;i<rows.length;i+=10){
-      await Promise.all(rows.slice(i,i+10).filter(p=>!p.post||(editing&&p.post===key)).map(async p=>{
-        if(await env.MEDIA.head(p.object_key))ready.push(p.id);else missingObjects.push(p.id);
-      }));
+    const eligible=rows.filter(p=>!p.post||(editing&&p.post===key));
+    const ready=eligible.map(p=>p.id),missingObjects=[],unknown=[];
+    if(f.get('verifyStorage')==='1'){
+      const cursor=Math.max(0,Number(f.get('cursor'))||0);
+      const chunk=eligible.slice(cursor,cursor+20);
+      await Promise.all(chunk.map(async p=>{try{if(!await env.MEDIA.head(p.object_key))missingObjects.push(p.id);}catch{unknown.push(p.id);}}));
+      return json({ready:chunk.map(p=>p.id).filter(id=>!missingObjects.includes(id)&&!unknown.includes(id)),missingObjects,unknown,next:cursor+20<eligible.length?cursor+20:null});
     }
-    return json({ready,missingObjects});
+    return json({ready,missingObjects,conflicting:ids.filter(id=>!ready.includes(id))});
   }
   if (path==='/compose/photo' && !post) {
     const row=await one('SELECT object_key,type FROM uploads WHERE id=? AND owner=? AND post IS NULL',u.searchParams.get('id'),me);
