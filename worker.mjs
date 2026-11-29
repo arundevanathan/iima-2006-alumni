@@ -841,6 +841,17 @@ async function route(req, env, record, setViewer, ctx) {
     if (!row || row.hidden) return missing();
     return show(row.title,page.topic(row,await posts(`EXISTS(SELECT 1 FROM (SELECT ? AS id) topic_ref WHERE ${aboutTopic('topic_ref.id')})`,[row.id])));
   }
+  if (path==='/compose/check' && post) {
+    const f=await data(), ids=f.getAll('photoId').map(String), key=str(f,'id',50);
+    if(ids.length>300 || ids.some(x=>! /^[a-f0-9-]{36}$/.test(x))) return invalid('Invalid photo list.');
+    const original=await one('SELECT author FROM posts WHERE id=?',key);
+    const editing=f.get('editing')==='1';
+    if(original?.author===me&&!editing)return json({published:'/posts/'+key});
+    if(editing&&original?.author!==me)return missing();
+    const rows=await all('SELECT id,post FROM active_uploads WHERE owner=? AND id IN (SELECT value FROM json_each(?))',me,JSON.stringify(ids));
+    const ready=rows.filter(p=>!p.post||(editing&&p.post===key)).map(p=>p.id);
+    return json({ready});
+  }
   if (path==='/compose/photo' && !post) {
     const row=await one('SELECT object_key,type FROM uploads WHERE id=? AND owner=? AND post IS NULL',u.searchParams.get('id'),me);
     if(!row)return missing();
