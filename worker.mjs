@@ -92,7 +92,7 @@ export default {
       if (!response.headers.has('Referrer-Policy')) response.headers.set('Referrer-Policy','strict-origin');
       if (!response.headers.has('Content-Security-Policy')) response.headers.set('Content-Security-Policy',"default-src 'none'; img-src 'self' blob: https://archives.iima.ac.in; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
       return response;
-    } catch (error) { if (env.DIAGNOSTICS === 'true') console.error(error.name, error.message);
+    } catch (error) { if (env.DIAGNOSTICS === 'true' || /^\/compose(?:\/|$)/.test(new URL(req.url).pathname)) console.error('Request failed',new URL(req.url).pathname,error.name,error.message);
       return new Response('The site could not complete that request. Please try again.', {status:500});
     }
   }
@@ -848,9 +848,14 @@ async function route(req, env, record, setViewer, ctx) {
     const editing=f.get('editing')==='1';
     if(original?.author===me&&!editing)return json({published:'/posts/'+key});
     if(editing&&original?.author!==me)return missing();
-    const rows=await all('SELECT id,post FROM active_uploads WHERE owner=? AND id IN (SELECT value FROM json_each(?))',me,JSON.stringify(ids));
-    const ready=rows.filter(p=>!p.post||(editing&&p.post===key)).map(p=>p.id);
-    return json({ready});
+    const rows=await all('SELECT id,post,object_key FROM active_uploads WHERE owner=? AND id IN (SELECT value FROM json_each(?))',me,JSON.stringify(ids));
+    const ready=[],missingObjects=[];
+    for(let i=0;i<rows.length;i+=10){
+      await Promise.all(rows.slice(i,i+10).filter(p=>!p.post||(editing&&p.post===key)).map(async p=>{
+        if(await env.MEDIA.head(p.object_key))ready.push(p.id);else missingObjects.push(p.id);
+      }));
+    }
+    return json({ready,missingObjects});
   }
   if (path==='/compose/photo' && !post) {
     const row=await one('SELECT object_key,type FROM uploads WHERE id=? AND owner=? AND post IS NULL',u.searchParams.get('id'),me);
