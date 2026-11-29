@@ -243,7 +243,7 @@ export const socialScript = String.raw`
     const d=drafts.get(form);if(!d||!d.ready||d.clearing)return Promise.resolve();
     if(!d.photos.length&&!form.elements.body.value.trim()&&!form.elements.title.value.trim())return clearDraft(form).catch(()=>{});
     const files=d.photos.filter(p=>p.file).map(p=>({id:p.id,file:p.file}));
-    const value={photos:d.photos.map(({url,file,...photo})=>photo),cover:d.cover,id:form.elements.id.value,
+    const value={publishFailed:d.publishFailed,publishedUrl:d.publishedUrl,photos:d.photos.map(({url,file,...photo})=>photo),cover:d.cover,id:form.elements.id.value,
       body:form.elements.body.value,title:form.elements.title.value,tags:form.querySelector('[data-topic-chips]').innerHTML,revision:form.elements.revision?.value};
     d.saves=(d.saves||Promise.resolve()).catch(()=>{}).then(async()=>{
       d.storedFiles ||= new Set();
@@ -299,12 +299,12 @@ export const socialScript = String.raw`
     let recovery=form.querySelector('[data-recovery-actions]');
     if(!recovery){recovery=document.createElement('div');recovery.dataset.recoveryActions='';form.querySelector('[data-compose-status]').after(recovery);}
     recovery.replaceChildren();
+    if(draft.publishedUrl){const link=document.createElement('a');link.href=draft.publishedUrl;link.textContent='Open published album';recovery.append(link);}
     const failed=photos.filter(p=>p.unavailable||p.failure);
     if(failed.length||draft.publishFailed){
       const action=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;recovery.append(b);};
       action(failed.length?'Retry failed photos':'Recheck and retry publishing',()=>form.requestSubmit());
-      if(!form.hasAttribute('data-album-edit')&&photos.some(p=>p.uploaded))action('Publish available photos',()=>{
-        if(!confirm('Publish only the available photos? You can add the others later.'))return;
+      if(failed.length&&!form.hasAttribute('data-album-edit')&&photos.some(p=>p.uploaded))action('Publish available photos',()=>{
         draft.publishAvailable=true;form.requestSubmit();
       });
     }
@@ -326,7 +326,7 @@ export const socialScript = String.raw`
             const file=p.existing?null:await draftFile(composer,p.id).catch(()=>null);
             if(!p.existing&&!p.uploaded&&!file){p.unavailable=true;p.failure='Original file missing';}
             return {...p,file,url:file?URL.createObjectURL(file):(p.existing?'/media/post/':'/compose/photo?id=')+p.id+(p.existing?'?w=96':'')};
-          }));d.storedFiles=new Set(d.photos.filter(p=>p.file).map(p=>p.id));d.cover=saved.cover;
+          }));d.storedFiles=new Set(d.photos.filter(p=>p.file).map(p=>p.id));d.cover=saved.cover;d.publishFailed=saved.publishFailed;d.publishedUrl=saved.publishedUrl;
           composer.elements.id.value=saved.id;composer.elements.body.value=saved.body;composer.elements.title.value=saved.title;
           composer.querySelector('[data-topic-chips]').innerHTML=saved.tags;
           if(composer.elements.revision&&saved.revision)composer.elements.revision.value=saved.revision;
@@ -722,10 +722,11 @@ export const socialScript = String.raw`
         status.textContent='Checking saved photos…';
         form.querySelectorAll('input,textarea,button').forEach(c=>c.disabled=true);
         const verified=await request('/compose/check',{method:'POST',body:check});
-        if(verified.published){clearTimeout(draft.saveTimer);draft.clearing=true;await draft.saves?.catch(()=>{});await clearDraft(form).catch(()=>{});location.assign(verified.published);return;}
+        if(verified.published){if(draft.photos.some(p=>!verified.attached.includes(p.id))){draft.publishFailed=true;status.textContent='Album already published. Some draft photos were not included. Open the published album to add them, or save this draft.';draft.publishedUrl=verified.published;return;}clearTimeout(draft.saveTimer);draft.clearing=true;await draft.saves?.catch(()=>{});await clearDraft(form).catch(()=>{});location.assign(verified.published);return;}
         const ready=new Set(verified.ready);
+        if(draft.publishFailed&&ready.size){check.set('verifyStorage','1');let cursor=0;do{check.set('cursor',String(cursor));const storage=await request('/compose/check',{method:'POST',body:check});for(const id of storage.missingObjects||[])ready.delete(id);cursor=storage.next;}while(cursor!=null);}
         for(const p of draft.photos){
-          p.needsNewId=!ready.has(p.id)&&p.uploaded;
+          p.needsNewId=!ready.has(p.id)&&(p.uploaded||p.needsNewId);
           p.unavailable=!ready.has(p.id)&&(p.uploaded||p.unavailable);
           p.uploaded=ready.has(p.id);
           if(p.uploaded){p.failure='';p.unavailable=false;}
@@ -739,7 +740,7 @@ export const socialScript = String.raw`
         form.querySelectorAll('input,textarea,button:not([type=submit])').forEach(control=>{control.disabled=true;});
         for(const photo of draft.photos.filter(p=>p.needsNewId&&!draft.publishAvailable&&!p.existing)){
           if(!photo.file){photo.failure='Original file missing';continue;}
-          const old=photo.id;photo.id=crypto.randomUUID();photo.uploaded=false;photo.unavailable=false;photo.failure='';
+          const old=photo.id;photo.id=crypto.randomUUID();photo.uploaded=false;photo.unavailable=false;photo.failure='';photo.needsNewId=false;
           if(draft.cover===old)draft.cover=photo.id;
         }
         await persistDraft(form).catch(()=>{status.textContent='Local draft storage unavailable; keep this page open.';});
@@ -755,7 +756,7 @@ export const socialScript = String.raw`
             status.textContent='Uploaded '+done+' of '+draft.photos.length+' photos…';
           }));
           await persistDraft(form).catch(()=>{});
-          if(pending.slice(start,start+3).every(p=>!p.uploaded))break;
+          if(pending.slice(start,start+3).some(p=>!p.uploaded&&/limit|network|timed out|connection|sign in|could not save/i.test(p.failure||'')))break;
         }
         const failed=draft.photos.filter(p=>!p.uploaded);
         const partial=draft.publishAvailable&&!form.hasAttribute('data-album-edit');draft.publishAvailable=false;
@@ -771,6 +772,7 @@ export const socialScript = String.raw`
         // The memory id is fixed per draft, so a retry after an unconfirmed publish never duplicates it.
         const result=await request(form.action,{method:'POST',body:data,timeout:30000});
         draft.publishFailed=false;
+        if(failed.length){draft.publishedUrl=result.url||'/posts/'+form.elements.id.value;draft.publishFailed=true;status.textContent='Album published with '+done+' photos. Remaining photos are retained in this draft. Open the album to add them later.';await persistDraft(form).catch(()=>{});return;}
         clearTimeout(draft.saveTimer);draft.clearing=true;await draft.saves?.catch(()=>{});await clearDraft(form).catch(()=>{});
         if(form.hasAttribute('data-album-edit')||!feed){location.assign(result.url);return;}
         if(!feed.querySelector('[data-post]'))feed.replaceChildren();
@@ -788,11 +790,11 @@ export const socialScript = String.raw`
         drafts.get(form).publishFailed=true;
         if(Array.isArray(error.unavailablePhotoIds)&&error.unavailablePhotoIds.length){
           const draft=drafts.get(form),bad=new Set(error.unavailablePhotoIds);
-          for(const photo of draft.photos){photo.unavailable=bad.has(photo.id);if(photo.unavailable)photo.uploaded=false;photo.selected=photo.unavailable;}
+          for(const photo of draft.photos){photo.unavailable=bad.has(photo.id);if(photo.unavailable){photo.needsNewId=true;photo.uploaded=false;}photo.selected=photo.unavailable;}
           await persistDraft(form).catch(()=>{});
           const missing=draft.photos.filter(p=>p.unavailable&&!p.file).length;
           status.textContent=bad.size+' photo(s) unavailable. '+(missing?'Remove highlighted photos without local files or add their originals again. ':'Press Publish memory again to retry only highlighted photos. ')+'To skip them, use Remove selected photos.';
-        }else status.textContent=error.message+' Your draft is retained. Retry or save and exit.';
+        }else status.textContent=error.message+' Your changes are still on this page. Retry or save and exit.';
       }
       finally{drafts.get(form).publishAvailable=false;delete form.dataset.saving;form.querySelectorAll('input,textarea,button').forEach(c=>c.disabled=false);redrawPhotos(form);}
       return;
