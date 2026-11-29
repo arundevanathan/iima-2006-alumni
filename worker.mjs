@@ -39,7 +39,7 @@ const cookie = (token, age) => `__Host-alumni=${token}; Path=/; HttpOnly; Secure
 const redirect = (url, headers = {}) => new Response(null, {status:303, headers:{Location:url,...headers}});
 const missing = () => new Response('Page unavailable', {status:404});
 const invalid = message => new Response(message, {status:400});
-const json = data => Response.json(data);
+const json = (data,status=200) => Response.json(data,{status});
 const destination = value => /^\/(?![\/\\])[^\r\n\\]*$/.test(String(value)) ? String(value) : '/';
 const str = (data, key, limit = 4000) => String(data.get(key) ?? '').trim().slice(0,limit);
 const profileKeys = ['life','city','company','education','dorm','family','nickname','interests','outsideWork','moment','firstDayAdvice','reunionStory','anythingElse','extra','prompt','printName'];
@@ -855,7 +855,7 @@ async function route(req, env, record, setViewer, ctx) {
     if(f.get('verifyStorage')==='1'){
       const cursor=Math.max(0,Number(f.get('cursor'))||0);
       const chunk=eligible.slice(cursor,cursor+20);
-      await Promise.all(chunk.map(async p=>{try{if(!await env.MEDIA.head(p.object_key))missingObjects.push(p.id);}catch{unknown.push(p.id);}}));
+      await Promise.all(chunk.map(async p=>{try{if(!p.post&&!await env.MEDIA.head(p.object_key))missingObjects.push(p.id);}catch{unknown.push(p.id);}}));
       return json({ready:chunk.map(p=>p.id).filter(id=>!missingObjects.includes(id)&&!unknown.includes(id)),missingObjects,unknown,next:cursor+20<eligible.length?cursor+20:null});
     }
     const attached=rows.filter(p=>p.post&&p.post!==key); const matches=await all('SELECT DISTINCT u.id,p.post FROM active_uploads u JOIN active_uploads p ON p.owner=u.owner AND p.digest=u.digest AND p.post IS NOT NULL WHERE u.owner=? AND u.id IN (SELECT value FROM json_each(?)) AND p.post<>?',me,JSON.stringify(ids),key);return json({ready,missingObjects,conflicting:ids.filter(id=>!ready.includes(id)),attached:attached.map(p=>({id:p.id,post:p.post})),matches});
