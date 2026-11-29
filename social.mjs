@@ -724,7 +724,7 @@ export const socialScript = String.raw`
         if(verified.published){clearTimeout(draft.saveTimer);draft.clearing=true;await draft.saves?.catch(()=>{});await clearDraft(form).catch(()=>{});location.assign(verified.published);return;}
         const ready=new Set(verified.ready);
         for(const p of draft.photos){
-          p.unavailable=!ready.has(p.id)&&p.uploaded;
+          p.unavailable=!ready.has(p.id)&&(p.uploaded||p.unavailable);
           p.uploaded=ready.has(p.id);
           if(p.uploaded){p.failure='';p.unavailable=false;}
         }
@@ -735,14 +735,14 @@ export const socialScript = String.raw`
         const picker=form.elements.images;
         picker.disabled=true;
         form.querySelectorAll('input,textarea,button:not([type=submit])').forEach(control=>{control.disabled=true;});
-        for(const photo of draft.photos.filter(p=>p.unavailable)){
+        for(const photo of draft.photos.filter(p=>p.unavailable&&!draft.publishAvailable)){
           if(!photo.file){photo.failure='Original file missing';continue;}
           const old=photo.id;photo.id=crypto.randomUUID();photo.uploaded=false;photo.unavailable=false;photo.failure='';
           if(draft.cover===old)draft.cover=photo.id;
         }
         await persistDraft(form);
         let done=draft.photos.filter(photo=>photo.uploaded).length;
-        const pending=draft.photos.filter(photo=>!photo.uploaded&&photo.file);
+        const pending=draft.publishAvailable?[]:draft.photos.filter(photo=>!photo.uploaded&&photo.file);
         for(let start=0;start<pending.length;start+=3){
           status.textContent='Uploaded '+done+' of '+draft.photos.length+' photos…';
           const batch=await Promise.allSettled(pending.slice(start,start+3).map(async photo=>{
