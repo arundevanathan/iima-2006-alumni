@@ -848,7 +848,7 @@ async function route(req, env, record, setViewer, ctx) {
     const editing=f.get('editing')==='1';
     if(original?.author===me&&!editing){const attached=await all('SELECT id FROM active_uploads WHERE post=? AND owner=?',key,me);return json({published:'/posts/'+key,attached:attached.map(p=>p.id)});}
     if(editing&&original?.author!==me)return missing();
-    const rows=await all('SELECT id,post,object_key FROM active_uploads WHERE owner=? AND id IN (SELECT value FROM json_each(?))',me,JSON.stringify(ids));
+    const rows=await all('SELECT id,post,object_key,digest FROM active_uploads WHERE owner=? AND id IN (SELECT value FROM json_each(?))',me,JSON.stringify(ids));
     rows.sort((a,b)=>a.id.localeCompare(b.id));
     const eligible=rows.filter(p=>!p.post||(editing&&p.post===key));
     const ready=eligible.map(p=>p.id),missingObjects=[],unknown=[];
@@ -858,7 +858,7 @@ async function route(req, env, record, setViewer, ctx) {
       await Promise.all(chunk.map(async p=>{try{if(!await env.MEDIA.head(p.object_key))missingObjects.push(p.id);}catch{unknown.push(p.id);}}));
       return json({ready:chunk.map(p=>p.id).filter(id=>!missingObjects.includes(id)&&!unknown.includes(id)),missingObjects,unknown,next:cursor+20<eligible.length?cursor+20:null});
     }
-    const attached=rows.filter(p=>p.post&&p.post!==key);return json({ready,missingObjects,conflicting:ids.filter(id=>!ready.includes(id)),attached:attached.map(p=>({id:p.id,post:p.post}))});
+    const attached=rows.filter(p=>p.post&&p.post!==key); const matches=await all('SELECT DISTINCT u.id,p.post FROM active_uploads u JOIN active_uploads p ON p.owner=u.owner AND p.digest=u.digest AND p.post IS NOT NULL WHERE u.owner=? AND u.id IN (SELECT value FROM json_each(?)) AND p.post<>?',me,JSON.stringify(ids),key);return json({ready,missingObjects,conflicting:ids.filter(id=>!ready.includes(id)),attached:attached.map(p=>({id:p.id,post:p.post})),matches});
   }
   if (path==='/compose/photo' && !post) {
     const row=await one('SELECT object_key,type FROM uploads WHERE id=? AND owner=? AND post IS NULL',u.searchParams.get('id'),me);
