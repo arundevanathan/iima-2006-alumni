@@ -849,6 +849,7 @@ async function route(req, env, record, setViewer, ctx) {
     if(original?.author===me&&!editing){const attached=await all('SELECT id FROM active_uploads WHERE post=? AND owner=?',key,me);return json({published:'/posts/'+key,attached:attached.map(p=>p.id)});}
     if(editing&&original?.author!==me)return missing();
     const rows=await all('SELECT id,post,object_key FROM active_uploads WHERE owner=? AND id IN (SELECT value FROM json_each(?))',me,JSON.stringify(ids));
+    rows.sort((a,b)=>a.id.localeCompare(b.id));
     const eligible=rows.filter(p=>!p.post||(editing&&p.post===key));
     const ready=eligible.map(p=>p.id),missingObjects=[],unknown=[];
     if(f.get('verifyStorage')==='1'){
@@ -857,7 +858,7 @@ async function route(req, env, record, setViewer, ctx) {
       await Promise.all(chunk.map(async p=>{try{if(!await env.MEDIA.head(p.object_key))missingObjects.push(p.id);}catch{unknown.push(p.id);}}));
       return json({ready:chunk.map(p=>p.id).filter(id=>!missingObjects.includes(id)&&!unknown.includes(id)),missingObjects,unknown,next:cursor+20<eligible.length?cursor+20:null});
     }
-    return json({ready,missingObjects,conflicting:ids.filter(id=>!ready.includes(id))});
+    const attached=rows.filter(p=>p.post&&p.post!==key);return json({ready,missingObjects,conflicting:ids.filter(id=>!ready.includes(id)),attached:attached.map(p=>({id:p.id,post:p.post}))});
   }
   if (path==='/compose/photo' && !post) {
     const row=await one('SELECT object_key,type FROM uploads WHERE id=? AND owner=? AND post IS NULL',u.searchParams.get('id'),me);
@@ -868,8 +869,8 @@ async function route(req, env, record, setViewer, ctx) {
   if (path==='/compose/photo' && post) {
     const photoId=u.searchParams.get('id')||'';
     if (!/^[a-f0-9-]{36}$/.test(photoId)) return invalid('Photo unavailable.');
-    const previous=await one('SELECT owner,post FROM active_uploads WHERE id=?',photoId);
-    if (previous) return previous.owner===me && !previous.post ? json({id:photoId}) : missing();
+    const previous=await one('SELECT owner,post,object_key FROM active_uploads WHERE id=?',photoId);
+    if(previous){if(previous.owner!==me||previous.post)return missing();if(await env.MEDIA.head(previous.object_key))return json({id:photoId});return json({message:'Photo storage missing',unavailablePhotoIds:[photoId]},409);}
     if (!await limit('photo:'+me,60,360)) return new Response('Photo upload limit reached. Try again later.',{status:429});
     if (Number(req.headers.get('Content-Length'))>16*1024*1024) return invalid('Each photo must be 15 MB or smaller.');
     const file=(await data()).get('photo');
