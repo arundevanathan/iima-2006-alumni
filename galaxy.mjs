@@ -458,7 +458,7 @@ export function viewerSlice(snapshot, center) {
     const items = sectors.get(key), width = room * items.length / Math.max(1, list.length);
     items.forEach((item, k) => placed.set(item.person.id, angle + width * (k + 0.5) / items.length));
     const g = (snapshot.groups || []).find(x => x.id === key);
-    if (g && items.length >= 3) groups.push({id: g.id, name: g.name, angle: Math.round((angle + width / 2) * 1e4) / 1e4, count: items.length});
+    if (g && items.length >= 3) groups.push({id: g.id, angle: Math.round((angle + width / 2) * 1e4) / 1e4, count: items.length});
     angle += width + gap;
   }
 
@@ -507,14 +507,14 @@ export function viewerSlice(snapshot, center) {
   };
 }
 
-// The whole batch, for the zoom-out: positions and group names, no scores. `mine` marks the centre's top 40.
+// The whole batch, for the zoom-out: positions only, no scores and no group names. `mine` marks the centre's top 40.
 export function batchSlice(snapshot, center) {
   const idx = snapshot.people.findIndex(p => p.id === center);
   const mine = new Set(idx < 0 ? [] : sharesFor(ranked(snapshot), idx, snapshot.temperature)
     .slice(0, RINGS[2].upTo).map(s => snapshot.people[s.j].id));
   return {
     layout: snapshot.layout,
-    groups: (snapshot.groups || []).map(g => ({id: g.id, name: g.name, members: g.members})),
+    groups: (snapshot.groups || []).map(g => ({id: g.id, members: g.members})),   // names stay internal (Hari: labels felt wrong)
     people: snapshot.people.map(p => ({id: p.id, name: p.name, memorial: p.memorial, mine: mine.has(p.id)})),
   };
 }
@@ -552,4 +552,64 @@ export function galaxyCsv(snapshot, kind) {
   }
   const names = snapshot.people.map(p => csvName(p.name));
   return ',' + names.join(',') + '\n' + m.map((row, i) => names[i] + ',' + row.join(',')).join('\n') + '\n';
+}
+
+// ---- Spirals: each galaxy, and the whole batch, drawn as a spiral ---------------------------------------------------
+// A ranked list (shares add up to 1) becomes a spiral. Distance from the core blends the running share (a big share
+// opens a visible gap after it) with rank (the tail spreads evenly along the arms). The more of the list sits in its
+// top five, the tighter the arms wind. Arms follow groups, which are never named on screen.
+export const SPIRAL = {R0: 70, R1: 900};
+const groupIndex = new WeakMap();
+const groupsOf = snapshot => {
+  if (!groupIndex.has(snapshot)) {
+    const m = new Map();
+    (snapshot.groups || []).forEach((g, k) => g.members.forEach(id => { if (!m.has(id)) m.set(id, k); }));
+    groupIndex.set(snapshot, m);
+  }
+  return groupIndex.get(snapshot);
+};
+function spiralOf(list, groupOf, spin, maxArms) {
+  const {R0, R1} = SPIRAL, n = list.length;
+  const concentration = list.slice(0, 5).reduce((s, x) => s + x.share, 0), twist = 0.9 + 3.2 * concentration;
+  const armIds = [];
+  for (const x of list) { const g = groupOf.get(x.id); if (g !== undefined && !armIds.includes(g)) armIds.push(g); if (armIds.length === maxArms) break; }
+  const arms = Math.max(2, armIds.length);
+  let cum = 0;
+  const stars = list.map((x, k) => {
+    const mid = cum + x.share / 2; cum += x.share;
+    const r = R0 + (R1 - R0) * (0.45 * Math.sqrt(mid) + 0.55 * Math.pow((k + 0.5) / n, 0.8));
+    let arm = armIds.indexOf(groupOf.get(x.id)); if (arm < 0) arm = k % arms;
+    const spread = ((x.id * 0.618) % 1 - 0.5) * 0.35 * (1 - Math.sqrt(mid) * 0.5);
+    const th = spin + 2 * Math.PI * arm / arms + twist * Math.log(r / R0) + spread;
+    return {...x, rank: k + 1, x: Math.round(r * Math.cos(th) * 10) / 10, y: Math.round(r * Math.sin(th) * 10) / 10};
+  });
+  const round = v => Math.round(v * 1e4) / 1e4;
+  return {stars, twist: round(twist), spin: round(spin), arms, concentration: round(concentration)};
+}
+
+// One person's galaxy as a spiral around them. Served lazily at /galaxy/<id>.json.
+export function spiralSlice(snapshot, center) {
+  const idx = snapshot.people.findIndex(p => p.id === center);
+  const base = {center, computedAt: snapshot.computed_at};
+  if (idx < 0) return {...base, stars: [], twist: 0, spin: 0, arms: 0, concentration: 0};
+  const list = sharesFor(ranked(snapshot), idx, snapshot.temperature)
+    .map(s => ({id: snapshot.people[s.j].id, share: s.share, photos: s.photos}));
+  const sp = spiralOf(list, groupsOf(snapshot), (center * 2.399) % (2 * Math.PI), 4);
+  return {...base, ...sp, stars: [{id: center, x: 0, y: 0, rank: 0, share: null, photos: null}, ...sp.stars]};
+}
+
+// The whole batch as one spiral: the most connected at the core, groups as arms, the rarely photographed far out.
+const batchCache = new WeakMap();
+export function batchSpiral(snapshot) {
+  if (batchCache.has(snapshot)) return batchCache.get(snapshot);
+  const total = new Float64Array(snapshot.people.length);
+  for (const [i, j, , raw] of snapshot.pairs) { total[i] += raw; total[j] += raw; }
+  const sum = total.reduce((s, v) => s + v, 0) || 1;
+  const list = snapshot.people.map((p, i) => ({id: p.id, share: total[i] / sum, total: total[i]}))
+    .sort((a, b) => b.total - a.total || a.id - b.id).map(({id, share}) => ({id, share}));
+  const sp = spiralOf(list, groupsOf(snapshot), 0.6, 6);
+  const out = {positions: Object.fromEntries(sp.stars.map(s => [s.id, [Math.round(s.x * 12.5) / 10, Math.round(s.y * 12.5) / 10]])),
+    twist: sp.twist, spin: sp.spin, arms: sp.arms};
+  batchCache.set(snapshot, out);
+  return out;
 }
