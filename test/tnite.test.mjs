@@ -424,3 +424,35 @@ test('a captain is not signed up by their appointment, but can sign themselves u
   row(after,'volunteers','B',0);
   assert.match(after.slice(after.indexOf('id="tn-sections"')),/Ravi Rhythm/);
 });
+
+test('only the signed-in site owner can preview the editorial hero and its private assets',async()=>{
+  const {sqlite,session,call,objects}=setup();
+  sqlite.exec("INSERT INTO roster VALUES(44,'Test Owner','D44','Owner'); INSERT INTO members(id,role,invited) VALUES(44,'admin',1); INSERT INTO roster_sections VALUES(44,'A'); INSERT INTO reunion_tracker(member,status,spouse,children) VALUES (44,'attending',1,1)");
+  const [owner,admin,classmate]=await Promise.all([44,1,2].map(id=>session(id,'aaa'+id)));
+  const preview='/tnite?hero=preview', collage='/tnite/hero-art/collage.webp', poster='/tnite/hero-art/poster.webp';
+  for(const key of ['collage','poster'])objects.set('tnite-editorial-2026/'+key+'.webp',new Uint8Array([42]));
+  const review=await call(preview,owner);
+  assert.equal(review.headers.get('Cache-Control'),'private, no-store');
+  assert.equal(review.headers.get('X-Robots-Tag'),'noindex, nofollow');
+  const html=await body(review);
+  assert.match(html,/Only <span>one<\/span> winner <em>this time\./);
+  assert.match(html,/href="#tn-volunteer">Sign up for T-NITE/);
+  assert.match(html,/id="tn-standings"/);
+  assert.match(html,/Know Your Leaders/);
+  assert.ok(html.includes(collage)&&html.includes(poster));
+  for(const [url,cookie] of [['/tnite',owner],[preview,admin],[preview,classmate]]){
+    const old=await body(await call(url,cookie));
+    assert.match(old,/T-NITE WARS<br><em>ARE BACK/);
+    assert.doesNotMatch(old,/tn-editorial-grid|\/tnite\/hero-art\//);
+  }
+  for(const path of [collage,poster]){
+    const result=await call(path,owner);
+    assert.equal(result.status,200);
+    assert.equal(result.headers.get('Content-Type'),'image/webp');
+    assert.equal(result.headers.get('Cache-Control'),'private, no-store');
+    assert.equal((await call(path,admin)).status,404);
+    assert.equal((await call(path,classmate)).status,404);
+    assert.equal((await call(path)).status,303);
+    assert.equal((await call(path,owner,{action:'save'})).status,404);
+  }
+});
