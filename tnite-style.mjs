@@ -133,4 +133,24 @@ export const tnCSS=`
   .tn-editorial-nav{gap:.25rem .55rem}.tn-editorial-nav a{font-size:.78rem}.tn-editorial-nav .tn-editorial-primary{padding:.5rem .65rem}
   .tn-war .tn-editorial #tn-title{font-size:clamp(2.65rem,10cqw,4.1rem)}
 }
+
+/* Night edition: theme the page around the archival print, not the print itself. */
+:root[data-theme=dark] .tn-war .tn-hero.tn-editorial{
+  --poster-paper:var(--paper);--poster-ink:var(--ink);--poster-rust:#f09e86;
+  --poster-gold:#e9b96f;--poster-rule:#62483a;--poster-hover:#463128;
+}
+:root[data-theme=dark] .tn-editorial :is(.tn-over,.tn-chants,.tn-editorial-date){border-color:var(--poster-rule)}
+:root[data-theme=dark] .tn-editorial .tn-chants{background:var(--brick-wash)}
+:root[data-theme=dark] .tn-war .tn-editorial #tn-title em{color:var(--poster-gold)}
+:root[data-theme=dark] .tn-editorial .tn-editorial-art{border:1px solid var(--poster-rule);box-shadow:0 10px 25px #100b0780}
+:root[data-theme=dark] .tn-editorial-nav a:not(.tn-editorial-primary){color:var(--poster-ink);border-radius:7px}
+:root[data-theme=dark] .tn-editorial-nav a:not(.tn-editorial-primary):is(:hover,:focus-visible){
+  color:#fff7ed;background:var(--poster-hover);
+  box-shadow:0 0 0 .25rem var(--poster-hover);
+}
+:root[data-theme=dark] .tn-editorial-nav .tn-editorial-primary,
+:root[data-theme=dark] .tn-war:has(.tn-editorial) .tn-join{background:#e59d83;color:#2b1a13}
+:root[data-theme=dark] .tn-editorial-nav .tn-editorial-primary:is(:hover,:focus-visible),
+:root[data-theme=dark] .tn-war:has(.tn-editorial) .tn-join:is(:hover,:focus-visible){background:#ffd0b6;color:#2b1a13}
+:root[data-theme=dark] .tn-war .tn-editorial a:focus-visible{outline-color:var(--poster-gold)}
 `;
