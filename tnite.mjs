@@ -309,13 +309,31 @@ export function invitation(sections,own,attending,standalone,config,preview=fals
       ${p.portrait?`<img src="/media/${e(p.portrait)}?w=256" alt="" loading="lazy">`:`<span class="tn-avatar" aria-hidden="true">${e(p.name.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join(''))}</span>`}
       <span><small>${e(p.role)}</small>${e(p.name)}</span></a>`).join(''):'<p>Lead to be announced</p>'}</div>${banter?`<p class="tn-leader-banter">${e(banter)}</p>`:''}</article>`;
   }).join('');
+  const primary=canJoin?(total(formState.selection||zero)>0&&!preview?'My signup':'Sign up for T-NITE'):canSupport?'Back my section':'Sign-up info';
+  const editorial=standalone&&formState.editorialHero;
+  const heritageHero=`<header class="tn-hero tn-editorial">
+    <div class="tn-over"><span>IIMA · Class of ’06</span><span>Jaipur / 20-year reunion</span></div>
+    <div class="tn-bill tn-editorial-grid">
+      <div class="tn-editorial-copy">
+        <p class="tn-label">T-NITE Wars · 20 years on</p>
+        <h1 id="tn-title">Only <span>one</span> winner <em>this time.</em></h1>
+        <p class="tn-editorial-lede">Was it Section A? Was it Section D? Everyone remembers it differently. Time to settle it in Jaipur.</p>
+        <p class="tn-editorial-date"><time datetime="2026-12-27T19:00:00+05:30">Sun, 27 Dec · 7–8 pm</time><span>Jaigarh Banquet, Taj Amer</span></p>
+        <nav class="tn-editorial-nav" aria-label="On this page"><a class="tn-editorial-primary" href="#tn-volunteer">${primary}</a><a href="#tn-standings">Leaderboards</a><a href="#tn-archive">Old photos</a></nav>
+        <p class="tn-editorial-family">Got a singer, dancer or secret show-stealer in the family? Sign up yourself, your spouse or your kids.</p>
+      </div>
+      <figure class="tn-editorial-art"><img src="/tnite/hero-art/collage.webp" width="1056" height="523" fetchpriority="high"
+        alt="Two taped photos from the original T-NITE: Section A in red headbands, and classmates posing with the shield. Stamped Result: Disputed since 2004."></figure>
+    </div>
+    <div class="tn-chants" aria-hidden="true"><span>SECTION A</span><span>★</span><span>SECTION B</span><span>★</span><span>SECTION C</span><span>★</span><span>SECTION D</span></div>
+  </header>`;
   return `<section class="tn-war" id="t-nite-wars" aria-labelledby="tn-title">
-    <header class="tn-hero"><div class="tn-over"><span>IIMA · Class of ’06</span><span>Jaipur / 20-year reunion</span></div>
+    ${editorial?heritageHero:`<header class="tn-hero"><div class="tn-over"><span>IIMA · Class of ’06</span><span>Jaipur / 20-year reunion</span></div>
     <div class="tn-bill"><div><p class="tn-label">Four sections. One stage.</p><${heading} id="tn-title">T-NITE WARS<br><em>ARE BACK.</em></${heading}>
     <p class="tn-lede">A, B, C and D are back on the same stage. <strong>Spouses and kids, the mic is yours too.</strong> Bring a song, a dance, a magic trick, or whatever makes your family cheer.</p>
     <nav class="tn-actions" aria-label="On this page"><a class="tn-hero-btn tn-hero-primary" href="#tn-volunteer">${canJoin?(total(formState.selection||zero)>0&&!preview?'My signup':'Sign up'):canSupport?'Back my section':'Sign-up info'}</a><a class="tn-hero-btn" href="#tn-standings">Leaderboards</a>${photos.length?'<a class="tn-hero-btn" href="#tn-archive">Old photos</a>':''}</nav></div>
     ${archiveFrame(config.heroPhoto,true)||'<div class="tn-stub" aria-hidden="true"><span>ADMIT<br>ALL FOUR</span><small>SECTION WARS / IIMA / ’06</small></div>'}</div>
-    <div class="tn-chants" aria-hidden="true"><span>SECTION A</span><span>★</span><span>SECTION B</span><span>★</span><span>SECTION C</span><span>★</span><span>SECTION D</span></div></header>
+    <div class="tn-chants" aria-hidden="true"><span>SECTION A</span><span>★</span><span>SECTION B</span><span>★</span><span>SECTION C</span><span>★</span><span>SECTION D</span></div></header>`}
     ${rulesNotes(config)}
     ${volunteer({own,attending,config,preview,family:zero,selection:zero,...formState})}
     <div class="tn-paper" id="tn-standings"><p class="tn-label">03 / The scoreboards</p><h2>Who’s bringing the noise?</h2>
@@ -326,6 +344,6 @@ export function invitation(sections,own,attending,standalone,config,preview=fals
     <div class="tn-race-deck" tabindex="0" role="region" aria-label="Four separate participation leaderboards">${races.map(r=>raceBoard(sections,r)).join('')}</div></div>
     <div class="tn-paper tn-sections" id="tn-sections"><p class="tn-label">04 / The section captains</p><h2>Know Your Leaders</h2><div class="tn-teams">${cards}</div>
     ${acts?`<section class="tn-lineup"><h3>On the bill</h3><ul class="tn-program">${acts}</ul></section>`:''}</div>
-    ${photos.length?`<section id="tn-archive" class="tn-archive tn-archive-collection"><div><p class="tn-label">From the Memories archive</p><h3>Look what we found.</h3><p>Before the rematch, a look back at the original section wars. Tap a photo to open its album or memory.</p></div><div class="tn-archive-grid">${photos.map(p=>archiveFrame(p)).join('')}</div></section>`:''}
+    ${(photos.length||editorial)?`<section id="tn-archive" class="tn-archive tn-archive-collection"><div><p class="tn-label">From the Memories archive</p><h3>Look what we found.</h3><p>Before the rematch, a look back at the original section wars. Tap a photo to open its album or memory.</p>${editorial?'<a class="tn-poster-link" href="/tnite/hero-art/poster.webp" target="_blank" rel="noopener">View the original poster ↗</a>':''}</div><div class="tn-archive-grid">${photos.map(p=>archiveFrame(p)).join('')}</div></section>`:''}
     ${formState.organizer?organizerPanel(formState.organizer):''}</section>`;
 }

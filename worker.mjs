@@ -376,6 +376,18 @@ async function route(req, env, record, setViewer, ctx) {
   }
   if (!member) return redirect('/signin?next='+encode(path+u.search));
   const me = member.id;
+  // This review is for the site owner, not for the general T-NITE editor role.
+  const tniteHeroReviewer = me===44 && member.role==='admin';
+  const heroAsset = path.match(/^\/tnite\/hero-art\/(collage|poster)\.webp$/);
+  if(heroAsset){
+    if(req.method!=='GET' || !tniteHeroReviewer)return missing();
+    const object=await env.MEDIA.get('tnite-editorial-2026/'+heroAsset[1]+'.webp');
+    if(!object)return missing();
+    return new Response(object.body,{headers:{
+      'Content-Type':'image/webp','Cache-Control':'private, no-store','X-Robots-Tag':'noindex, noimageindex',
+      'Cross-Origin-Resource-Policy':'same-origin'
+    }});
+  }
   if(isMemorial(member.name)) return new Response('This is a memorial profile.',{status:403});
   if(path==='/fundraising'||path.startsWith('/fundraising/'))
     return fundraisingRoute({req,u,member,one,all,show:(title,body)=>renderPage(title,body,member,{home:true,active:'/fundraising'}),redirect,missing});
@@ -743,7 +755,7 @@ async function route(req, env, record, setViewer, ctx) {
       return person.alumni+person.spouses+person.kids?[{...person,id:row.member,section:row.section,name:row.name,note:row.note,ideaLines:ideas,leader,familyNames:volunteerNames(row)}]:[];
     });
   };
-  const renderEdition=async(c,choices,section,draft,asAttendee=true,homePilot=false)=>{
+  const renderEdition=async(c,choices,section,draft,asAttendee=true,homePilot=false,editorialHero=false)=>{
     const leaders=configuredLeaders(c.teams,choices.people);
     const showOrganizer=(!draft||homePilot)&&await canOrganize();
     const lead=(!draft||homePilot)?await leadSection():'';
@@ -816,7 +828,7 @@ async function route(req, env, record, setViewer, ctx) {
       sectionSaved:['A','B','C','D'].includes(u.searchParams.get('leaders'))?u.searchParams.get('leaders'):''
     }:null;
     return invitation(stats,section,attending,true,{...c,heroPhoto:photo(c.hero),archive:allowed?choices.photos:[]},draft,{
-      family,selection,notice,names:record?volunteerNames(record):{},note:record?.note,sample:demo,homePilot,organizer,supporting,supportAllowed,
+      editorialHero,family,selection,notice,names:record?volunteerNames(record):{},note:record?.note,sample:demo,homePilot,organizer,supporting,supportAllowed,
       previewFields:field('section',section)+field('audience',attending?'attendee':'nonattendee')+field('width',u.searchParams.get('width')==='mobile'?'mobile':'Desktop')
     });
   };
@@ -833,7 +845,10 @@ async function route(req, env, record, setViewer, ctx) {
       return renderPage('T-NITE Wars',build,member,{home:true,active:'/tnite'});
     }
     if(!live)return missing();
-    return renderPage('T-NITE Wars',await renderEdition(live,await catalog(all),await ownSection(),false),member,{home:true,active:'/tnite'});
+    const editorialHero=tniteHeroReviewer&&u.searchParams.get('hero')==='preview';
+    const page=await renderPage('T-NITE Wars',await renderEdition(live,await catalog(all),await ownSection(),false,true,false,editorialHero),member,{home:true,active:'/tnite'});
+    if(editorialHero)page.headers.set('X-Robots-Tag','noindex, nofollow');
+    return page;
   }
   if(path==='/tnite/support'){
     if(!post||!live&&!tnState?.can_review)return missing();

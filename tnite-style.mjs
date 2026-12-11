@@ -105,4 +105,30 @@ export const tnCSS=`
 .tn-war p.tn-family-nudge{background:var(--paper);padding:.65rem .75rem;border-inline-start:3px solid var(--brick);border-radius:0 7px 7px 0}
 .tn-war .tn-signup p.tn-pick-hint{color:var(--muted);font-size:.88rem;margin:0 0 .55rem}
 
+
+/* The reunion poster's paper palette is local to the editorial hero. */
+.tn-war .tn-hero.tn-editorial{--poster-paper:#f9f4e8;--poster-ink:#153344;--poster-rust:#a44029;background:var(--poster-paper);color:var(--poster-ink)}
+.tn-editorial :is(.tn-over,.tn-chants){border-color:#d9c7a6}
+.tn-editorial .tn-chants{background:#ede3ce;color:var(--poster-ink)}
+.tn-editorial .tn-chants span:nth-child(even),.tn-editorial .tn-editorial-copy .tn-label{color:var(--poster-rust)}
+.tn-editorial .tn-editorial-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(1rem,3cqw,2rem)}
+.tn-editorial .tn-editorial-copy{min-width:0}
+.tn-war .tn-editorial #tn-title{color:var(--poster-rust);font-size:clamp(2.65rem,6.3cqw,5.4rem);letter-spacing:-.058em;line-height:.9}
+.tn-war .tn-editorial #tn-title span{color:var(--poster-ink)}
+.tn-war .tn-editorial #tn-title em{display:block;color:#845719;margin-top:.16em;font-size:.68em;font-weight:500;letter-spacing:-.04em}
+.tn-war .tn-editorial-lede{margin:.85rem 0;color:var(--poster-ink);max-width:37ch;line-height:1.42}
+.tn-war .tn-editorial-date{display:flex;gap:.05rem .9rem;flex-wrap:wrap;padding:.55rem 0;border-block:1px solid #d9c7a6;font-size:.86rem;font-weight:700}
+.tn-editorial-nav{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem .95rem;margin:.75rem 0 .42rem}
+.tn-editorial-nav a{display:inline-flex;align-items:center;min-height:44px;font-size:.86rem;font-weight:750;text-underline-offset:3px}
+.tn-editorial-nav .tn-editorial-primary{background:#913821;color:#fffdf6;border-radius:7px;padding:.55rem .9rem;text-decoration:none}
+.tn-editorial-nav .tn-editorial-primary:hover{background:#722c1a;color:white}
+.tn-war .tn-editorial :is(a,button):focus-visible{outline-color:#913821}
+.tn-editorial .tn-editorial-family{font-size:.88rem;line-height:1.4;max-width:40ch}
+.tn-war .tn-editorial-art{margin:0;min-width:0;border-radius:10px;overflow:hidden}
+.tn-editorial-art img{display:block;width:100%;height:auto;border-radius:0}
+.tn-war .tn-poster-link{display:inline-block;min-height:44px;padding:.55rem 0;text-underline-offset:4px;font-weight:750}
+@container (max-width: 655px){
+  .tn-editorial .tn-editorial-grid{grid-template-columns:minmax(0,1fr)}
+  .tn-war .tn-editorial #tn-title{font-size:clamp(2.65rem,10cqw,4.1rem)}
+}
 `;
