@@ -5,23 +5,25 @@ import {settings} from '../tnite-studio.mjs';
 
 const routes=[['lsd','LSD'],['tnite','T-NITE Wars']];
 function nav(html) {
-  const desktop=html.split('<div class="desktop-menu">')[1]?.split('<details class="nav-more">')[0]||'';
+  const [desktop,desktopMore='']=(html.split('<div class="desktop-menu">')[1]||'').split('<details class="nav-more">');
   const mobile=html.split('aria-label="Mobile navigation">')[1]?.split('</nav>')[0]||'';
   const [mobileTabs,more='']=mobile.split('<details class="nav-more">');
-  return {desktop,mobileTabs,more};
+  return {desktop,desktopMore,mobileTabs,more};
 }
 function links(html,{lsd=false,tnite=false,active}={}) {
-  const {desktop,mobileTabs,more}=nav(html);
+  const {desktop,desktopMore,mobileTabs,more}=nav(html);
   for (const [name,label] of routes) {
     const href=`href="/${name}"`;
     assert.ok(!mobileTabs.includes(href),`${name} added to the mobile tab bar`);
     if (!({lsd,tnite})[name]) {
       assert.ok(!desktop.includes(href),`Unexpected desktop ${name} link`);
+      assert.ok(!desktopMore.includes(href),`Unexpected desktop More ${name} link`);
       assert.ok(!more.includes(href),`Unexpected mobile ${name} link`);
       continue;
     }
     const item=`${href}${active===name?' aria-current="page"':''}>${label}</a>`;
     assert.ok(desktop.includes(item),`Missing standalone desktop link for ${name}`);
+    assert.ok(desktopMore.includes(`class="nav-compact-feature" ${item}`),`Missing compact desktop fallback for ${name}`);
     assert.ok(more.includes(item),`Missing link inside mobile More menu for ${name}`);
     if (active===name) assert.match(more,/^<summary aria-current="page">/);
   }

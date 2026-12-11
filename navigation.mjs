@@ -9,10 +9,14 @@ const featured=({lsd=false,tnite=false,fundraising=false}={})=>[
 const currentPage=(href,current)=>href===current?' aria-current="page"':'';
 const links=(current,mobile=false)=>destinations.map(([href,label])=>`<a href="${href}"${currentPage(href,current)}>${mobile?icon(label)+'<span>'+label+'</span>':label}</a>`).join('');
 const menu=(current,mobile,items)=>`<details class="nav-more"><summary${items.some(([href])=>href===current)?' aria-current="page"':''}>${mobile?icon('More'):''}<span>More</span></summary><div class="nav-more-panel"><strong>Explore our batch</strong>${items.map(([href,label])=>`<a href="${href}"${currentPage(href,current)}>${label}</a>`).join('')}</div></details>`;
-export const navigationLinks=(current,features)=>links(current)
-  +featured(features).map(([href,label])=>`<a class="nav-feature" href="${href}"${currentPage(href,current)}>${label}</a>`).join('')
-  +secondaryFor(features).map(([href,label])=>`<a class="nav-desktop-extra" href="${href}"${currentPage(href,current)}>${href==='/remembering-sachin'?'In Memoriam':label}</a>`).join('')
-  +menu(current,false,secondaryFor(features));
+export const navigationLinks=(current,features)=>{
+  const tabs=featured(features), extra=secondaryFor(features);
+  const summaryState=extra.some(([href])=>href===current)?' aria-current="page"'
+    :tabs.some(([href])=>href===current)?' data-compact-current':'';
+  const moreLink=([href,label],compact=false)=>`<a${compact?' class="nav-compact-feature"':''} href="${href}"${currentPage(href,current)}>${label}</a>`;
+  return links(current)+tabs.map(([href,label])=>`<a class="nav-feature" href="${href}"${currentPage(href,current)}>${label}</a>`).join('')
+    +`<details class="nav-more"><summary${summaryState}><span>More</span><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="nav-more-panel"><strong>Explore our batch</strong>${tabs.map(item=>moreLink(item,true)).join('')}${extra.map(item=>moreLink(item)).join('')}</div></details>`;
+};
 export const mobileNavigation=(current,features)=>`<nav class="app-bottom-nav" aria-label="Mobile navigation">${links(current,true)}${menu(current,true,[...featured(features),...secondaryFor(features)])}</nav>`;
 export const mobileNavCSS=String.raw`
 body>nav.app-bottom-nav{display:none}
@@ -23,20 +27,25 @@ body>nav.app-bottom-nav{display:none}
 .nav-more-panel strong{display:block;font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;margin-bottom:.5rem}
 .nav-more-panel a{display:block;padding:.7rem .4rem;color:var(--ink);text-decoration:none;border-radius:6px;white-space:normal}
 .nav-more-panel a:hover,.nav-more-panel a[aria-current=page]{background:var(--tint);color:var(--brick)}
-.nav-desktop-extra{display:none!important}
+.member-site .bar .mast nav>.desktop-menu{margin:0;padding:0}
+.member-site .bar .mast nav>:is(.notification-bell,.account){flex:none}
+.member-site .desktop-menu>a{white-space:nowrap}
+.desktop-menu>.nav-more>summary{display:flex;align-items:center;gap:.2rem;white-space:nowrap;padding:.45rem .7rem;border-bottom:2px solid transparent;font:600 .88rem var(--sans)}
+.desktop-menu>.nav-more>summary:hover,.desktop-menu>.nav-more[open]>summary{color:var(--brick)}
+.desktop-menu>.nav-more>summary[aria-current=page]{color:var(--brick);border-bottom-color:var(--brick)}
+.bar .desktop-menu .nav-more-panel{margin:0;min-width:14rem;padding:.7rem;max-height:calc(100vh - 5rem);overflow-y:auto}
 @media(min-width:1024px){
  .member-site .bar .mast{max-width:1440px;padding-inline:clamp(16px,2vw,32px)}
  .member-site .desktop-menu{gap:clamp(0px,.35vw,5px)}
- .member-site .desktop-menu>a{white-space:nowrap;padding-inline:clamp(5px,.8vw,12px)}
- .member-site .desktop-menu>.nav-desktop-extra{display:inline-flex!important}
- .member-site .desktop-menu>.nav-more{display:none}
+ .member-site .desktop-menu>a{padding-inline:clamp(5px,.8vw,12px)}
+ .desktop-menu .nav-more-panel>.nav-compact-feature{display:none}
 }
-.desktop-menu>.nav-more>summary{padding:.45rem .7rem;font:600 .88rem var(--sans)}
-@media (min-width:651px) and (max-width:820px){
- .member-site .mast:has(.nav-feature) .wm-class{display:none}
- .member-site .desktop-menu:has(.nav-feature)>a,
- .member-site .desktop-menu:has(.nav-feature)>.nav-more>summary{padding-inline:.45rem;white-space:nowrap}
+@media (650px < width < 1024px){
+ .member-site .desktop-menu>.nav-feature{display:none}
+ .desktop-menu>.nav-more>summary[data-compact-current]{color:var(--brick);border-bottom-color:var(--brick)}
+ .member-site .desktop-menu>a,.desktop-menu>.nav-more>summary{padding-inline:.45rem}
 }
+@media (650px < width <= 820px){.member-site .mast .wm-class{display:none}}
 @media(max-width:650px){
  body.has-mobile-nav{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}
  .member-site .desktop-menu,.member-site .mobile-menu{display:none}
