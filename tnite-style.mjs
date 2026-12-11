@@ -142,7 +142,11 @@ export const tnCSS=`
 :root[data-theme=dark] .tn-editorial :is(.tn-over,.tn-chants,.tn-editorial-date){border-color:var(--poster-rule)}
 :root[data-theme=dark] .tn-editorial .tn-chants{background:var(--brick-wash)}
 :root[data-theme=dark] .tn-war .tn-editorial #tn-title em{color:var(--poster-gold)}
-:root[data-theme=dark] .tn-editorial .tn-editorial-art{border:1px solid var(--poster-rule);box-shadow:0 10px 25px #100b0780}
+/* Trace the two tilted prints, tapes, and stamp bridge in the fixed archival asset. */
+:root[data-theme=dark] .tn-editorial .tn-editorial-art{overflow:visible;filter:drop-shadow(0 10px 16px #100b0790)}
+:root[data-theme=dark] .tn-war .tn-editorial-art img{
+  clip-path:polygon(2.56% 7.65%, 24.43% 5.16%, 24.34% 2.87%, 32.95% 1.91%, 33.05% 4.21%, 54.92% 1.91%, 56.34% 56.98%, 56.63% 56.79%, 57.77% 11.85%, 74.34% 13.58%, 74.43% 10.90%, 82.95% 11.85%, 82.86% 14.34%, 99.34% 16.06%, 97.54% 85.47%, 56.91% 81.26%, 57.10% 88.91%, 4.83% 94.26%);
+}
 :root[data-theme=dark] .tn-editorial-nav a:not(.tn-editorial-primary){color:var(--poster-ink);border-radius:7px}
 :root[data-theme=dark] .tn-editorial-nav a:not(.tn-editorial-primary):is(:hover,:focus-visible){
   color:#fff7ed;background:var(--poster-hover);
