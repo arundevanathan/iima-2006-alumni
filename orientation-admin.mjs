@@ -181,7 +181,7 @@ function draw(x){if(!last||running){el('scope').value=x.scope;el('mode').value=x
  const note=document.createElement('p');note.textContent=item.angle?('Suggested: '+item.angle+'° clockwise'):(item.reason||item.status);card.append(note);
  const pair=document.createElement('div');pair.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px';
  for(const angle of item.angle?[0,item.angle]:[0]){const box=document.createElement('div');const label=document.createElement('p');label.textContent=angle?'Proposed':'Current';box.append(label);
- const frame=document.createElement('div');frame.style.cssText='aspect-ratio:1;overflow:hidden;display:grid;place-items:center;background:#eee';
+ const frame=document.createElement('div');frame.style.cssText='aspect-ratio:1;overflow:hidden;display:grid;place-items:center;background:var(--tint)';
  const img=document.createElement('img');img.loading='lazy';img.alt=label.textContent;img.src='/media/'+item.media.split('/').map(encodeURIComponent).join('/')+'?orientation-version='+encodeURIComponent(item.etag||'missing');img.style.cssText='width:100%;height:100%;object-fit:contain;transform:rotate('+angle+'deg)';frame.append(img);box.append(frame);pair.append(box);}
  card.append(pair);list.append(card);}
  if(!x.items.length){const p=document.createElement('p');p.textContent='No results in this category.';list.append(p);}}

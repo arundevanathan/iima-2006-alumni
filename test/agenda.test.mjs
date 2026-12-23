@@ -26,7 +26,9 @@ test('the reunion agenda includes each of the 35 published events', () => {
 });
 
 test('the agenda renders times, audience, download, and session links', () => {
-  const html = renderAgenda(escape);
+  assert.doesNotMatch(renderAgenda(escape),/href="\/(?:spotlight|poty)"/);
+  const html = renderAgenda(escape,{events:true});
+  assert.match(html,/href="\/poty"/);
   assert.equal(html.match(/class="agenda-event"/g)?.length, 35);
   assert.match(html, /class="agenda-days">\s*<details>/);
   assert.match(html, /<a class="agenda-pdf" href="\/reunion\/agenda.pdf" download>/);

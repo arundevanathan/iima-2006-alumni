@@ -16,7 +16,7 @@ export const lsdCSS = `
 /* A print-style issue header, followed by the cover story and the rest of the issue. */
 .lsd-issue-nav{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
 .lsd-issue-nav a:last-child{font-weight:750;color:var(--brick)}
-.lsd-masthead{padding:clamp(1rem,3.4vw,2.55rem);background:var(--paper);border-block:3px solid var(--ink)}
+.lsd-masthead{padding:clamp(1rem,3.4vw,2.55rem);background:var(--paper);border-block:3px solid var(--ink);border-image:var(--class-rule) 1}
 .lsd-masthead-rule{display:flex;justify-content:space-between;gap:.65rem;padding:0 0 .75rem;border-bottom:1px solid var(--line);font:750 .72rem/1.3 var(--mono),monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.09em}
 .lsd-masthead-inner{display:grid;grid-template-columns:auto 1fr;align-items:end;gap:clamp(.95rem,5vw,4.55rem);padding:.8rem 0 .25rem}
 .lsd .lsd-masthead h1{font-size:clamp(5rem,16vw,11.8rem);line-height:.84;letter-spacing:-.10em;text-indent:-.065em}
@@ -32,11 +32,11 @@ export const lsdCSS = `
 .lsd-story-copy{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:.82rem;padding:clamp(1.1rem,3vw,2.6rem);min-width:0}
 .lsd-cover-figure{position:relative;min-height:100%;overflow:hidden;background:var(--tint)}
 .lsd-cover-figure img{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
-.lsd-cover-figure figcaption{position:absolute;inset:auto .68rem .68rem .68rem;width:fit-content;max-width:calc(100% - 1.36rem);color:#fff;background:#211e1be8;padding:.36rem .65rem;font:650 .75rem/1.3 var(--sans),sans-serif}
+.lsd-cover-figure figcaption{position:absolute;inset:auto .68rem .68rem .68rem;width:fit-content;max-width:calc(100% - 1.36rem);color:#fff;background:#071b2ae8;padding:.36rem .65rem;font:650 .75rem/1.3 var(--sans),sans-serif}
 .lsd-cover-figure figcaption span{padding:0 .12rem}
 .lsd-cover-fallback{position:relative;display:grid;grid-template-columns:auto auto auto;justify-content:center;align-content:center;align-items:center;gap:.1em;min-height:10rem;padding:1rem;color:var(--brick);background:repeating-linear-gradient(135deg,var(--tint),var(--tint) 10px,var(--brick-wash) 10px,var(--brick-wash) 11px);font:800 clamp(2.8rem,7vw,5rem)/1 var(--serif),Georgia,serif;letter-spacing:-.08em}
 .lsd-cover-fallback i{font-size:.7em}
-.lsd-cover-readers{position:absolute;z-index:1;top:.68rem;left:.68rem;max-width:calc(100% - 1.36rem);padding:.35rem .62rem;border-radius:2rem;color:#fff;background:#211e1bed;font:800 .78rem/1.25 var(--sans),sans-serif;letter-spacing:.015em}
+.lsd-cover-readers{position:absolute;z-index:1;top:.68rem;left:.68rem;max-width:calc(100% - 1.36rem);padding:.35rem .62rem;border-radius:2rem;color:#fff;background:#071b2aed;font:800 .78rem/1.25 var(--sans),sans-serif;letter-spacing:.015em}
 .lsd-story-featured .lsd-cover-figure{min-height:clamp(18rem,36vw,30rem)}
 .lsd-story-copy .lsd-kicker b{margin:0 .2em;color:var(--muted)}
 .lsd-story h3{font-size:clamp(1.65rem,3.75vw,3.9rem);overflow-wrap:anywhere}

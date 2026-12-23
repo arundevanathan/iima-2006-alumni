@@ -2,6 +2,8 @@ export const studioCSS = `
 .ws-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));align-items:stretch;gap:8px;margin:16px 0}
 .ws-tabs a{display:block;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0;overflow-wrap:anywhere;text-decoration:none}
 .ws-tabs a:hover,.ws-tabs a[aria-current=page]{background:var(--brick-wash);color:var(--brick-deep);border-color:var(--brick)}
+.ws-tabs a[aria-current=page]{box-shadow:inset 0 3px var(--brick-fired)}
+.ws-tabs a:focus-visible{outline:2px solid var(--brick);outline-offset:2px}
 .ws-tabs small{display:block;margin-top:5px}
 .ws-heading{overflow-wrap:anywhere}
 .ws-heading h1,.ws-heading p{margin:.35rem 0}

@@ -4,6 +4,7 @@ import {fixture,body} from './fixture.mjs';
 
 test('home shows topics first, then one latest headline per person linked to their story',async()=>{
   const {call,session,sqlite}=fixture();
+  sqlite.exec("INSERT INTO reunion_event_access VALUES(1,1)");
   const ck=await session(1,'abc1');
   const home=async()=>body(await call('/',ck));
   const empty=await home();
@@ -21,12 +22,13 @@ test('home shows topics first, then one latest headline per person linked to the
   assert.doesNotMatch(await home(),/A &lt;second&gt; line/);
   assert.equal((await call('/spotlight/2',ck)).status,404);
   const preview=await body(await call('/signin?next=%2Fspotlight'));
-  assert.match(preview,/og:title" content="Spotlight Us/);
+  assert.doesNotMatch(preview,/og:title" content="Spotlight Us/);
   assert.doesNotMatch(preview,/My fifth 5K|My first headline/);
 });
 
 test('the brand mark is public but only members can download the PDF and topic images',async()=>{
-  const {call,session,objects}=fixture();
+  const {call,session,objects,sqlite}=fixture();
+  sqlite.exec("INSERT INTO reunion_event_access VALUES(1,1)");
   const ck=await session(1,'abc1');
   for(const name of ['machate-raho.webp','spotlight-arts.webp','agenda-v2.pdf'])objects.set('machate-raho-2026/'+name,new Uint8Array([1,2,3]));
   assert.equal((await call('/assets/machate-raho.webp')).status,200);

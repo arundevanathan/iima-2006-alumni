@@ -16,7 +16,7 @@ const hidden = (name,value)=>`<input type="hidden" name="${name}" value="${escap
 const formLink = topic=>`${base}?topic=${topic}#spotlight-share`;
 const when = new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
 const feedback = {
-  saved:'Your line is live for the batch.',
+  saved:'Your line is visible to the five organisers.',
   deleted:'Your line was removed.',
   stale:'This line changed after you opened the form. Review the current version and try again.',
   invalid:'Write a short line of up to 240 characters.'
@@ -47,7 +47,7 @@ function spotlightForm(member, photo, entries, topic, result, publishedTopic){
       <h2 id="spotlight-share-title">${own?'Edit your line':'Share a line'}</h2>
       <div class="spotlight-byline">${portrait(member.name,photo)}<p>Posting as <strong>${escape(member.name)}</strong></p></div>
       <p>Share one line per topic. You can edit or remove it anytime.</p>
-      <p class="spotlight-privacy">Your name, photo and line will be visible to signed-in batchmates as soon as you publish.</p>
+      <p class="spotlight-privacy">Your name, photo and line will be visible only to the five organisers during this trial.</p>
     </div>
     <div>
       ${status?`<p class="spotlight-status" role="status">${status}${previewLink}</p>`:''}

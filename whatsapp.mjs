@@ -63,11 +63,13 @@ html .tn{min-width:0}
 .sitebar a{font:600 .9rem var(--sans);color:var(--ink);padding:.45rem .2rem;border-radius:0;border-bottom:2px solid transparent;background:none}
 .sitebar a[aria-current=page]{color:var(--accent);border-bottom-color:var(--accent);background:none}
 .sitebar a:hover{color:var(--accent)}
+.sitebar :is(a,button):focus-visible,.wa-solo a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .sitebar .theme-switch{margin:0}.sitebar .theme-switch button{margin:0;padding:.3rem .7rem;border-radius:999px;background:transparent;color:var(--ink);border:1px solid var(--axis);font:600 .78rem var(--sans);cursor:pointer}
 :root[data-theme=dark] .theme-switch .to-dark,:root:not([data-theme=dark]) .theme-switch .to-light{display:none}
-:root[data-theme=dark] .sitebar .brand img{background:#fffcf6;border-radius:50%;padding:2px}
+:root[data-theme=dark] .sitebar .brand img{background:var(--ivory);border-radius:50%;padding:2px}
 @media(max-width:620px){.sitebar .brand small,.sitebar .back{display:none}}
 .sitebar a{text-decoration:none}
+.wa-solo .cta:hover{background:var(--brick-deep);color:var(--on-accent)}
 .wa-solo .kicker{margin:0;font:500 .78rem/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 .wa-solo{max-width:760px;margin:0 auto;padding:clamp(48px,12vh,120px) 22px 80px}
 .wa-solo h1{margin:.4rem 0 0;font:700 clamp(2.6rem,7vw,4.6rem)/1.02 var(--serif)!important;color:var(--ink)}

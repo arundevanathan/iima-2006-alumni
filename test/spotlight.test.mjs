@@ -5,6 +5,7 @@ import worker from '../worker.mjs';
 
 async function setup(options){
   const app=fixture(options);
+  app.sqlite.exec("INSERT INTO reunion_event_access VALUES(1,1),(2,0)");
   const [admin,classmate]=await Promise.all([
     app.session(1,'aba124'),app.session(2,'aba225')
   ]);
@@ -21,7 +22,7 @@ test('a classmate publishes one line per topic under their own name, can edit it
   const empty=await body(await call('/spotlight?topic=impact',classmate));
   assert.match(empty,/value="impact" selected/);
   assert.match(empty,/Posting as <strong>Test Classmate<\/strong>/);
-  assert.match(empty,/visible to signed-in batchmates as soon as you publish/);
+  assert.match(empty,/visible only to the five organisers during this trial/);
 
   const created=after(await call('/spotlight/submission',classmate,submit({member:'1',name:'Impersonated name'})));
   assert.match(created,/result=saved/);

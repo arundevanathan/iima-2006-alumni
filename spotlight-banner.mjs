@@ -13,9 +13,9 @@ export function spotlightBanner(rows,topicName,e) {
   }).join('');
   return `<section class="spotlight-feature" aria-labelledby="spotlight-feature-heading">
     <div class="feature-intro">
-      <p>Sunday · 11:45 am · Jaigarh Banquet</p>
+      <p>Organiser access · Sun · 11:45 am</p>
       <h2 id="spotlight-feature-heading"><a href="/spotlight">Spotlight Us</a></h2>
-      <p>What keeps you busy outside work? Tell the batch in a line.</p>
+      <p>What keeps you busy outside work? Tell us in a line.</p>
       <div><a class="cta cta-primary" href="/spotlight#spotlight-share">Add your spotlight</a>
       ${rows.length?'<a class="feature-all" href="/spotlight">See all stories →</a>':''}</div>
     </div>

@@ -408,7 +408,7 @@ export const page={
   tniteVolunteers(entries){
     return entries.length?entries.map(row=>`<article><h2><a href="/people/${row.id}">${e(row.name)}</a> · Section ${e(row.section)}</h2><p>${row.alumni} alumni · ${row.spouses} spouses · ${row.kids} kids</p>${row.note?`<p>${e(row.note)}</p>`:''}${row.ideaLines?.length?`<ul>${row.ideaLines.map(([k,v])=>`<li><b>${e(k)}:</b> ${e(v)}</li>`).join('')}</ul>`:''}</article>`).join(''):'<p>No volunteers yet.</p>';
   },
-  reunion(member,tracker,saved,directory,showSaved,review=false,enabled=false,accepting=false){
+  reunion(member,tracker,saved,directory,showSaved,review=false,enabled=false,accepting=false,events=false){
     const values = reunionValues(tracker,saved);
     const party = partySummary(values.spouse,values.children);
     const missing = missingReunionDetails(values), missingDetails = missing.length>0;
@@ -438,7 +438,7 @@ export const page={
       <header class="reunion-cover"><p class="class-label">IIM Ahmedabad · Class of 2006</p>
         <h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1>
         <p>20-year reunion · 26–28 December 2026 · Taj Amer, Jaipur</p>
-        <div class="reunion-jumps"><a href="#reunion-agenda">View agenda</a><a href="/spotlight">Spotlight Us</a></div>
+        <div class="reunion-jumps"><a href="#reunion-agenda">View agenda</a>${events?'<a href="/spotlight">Spotlight Us</a><a href="/poty">POTY Awards</a>':''}</div>
         ${countdown()}
       </header>
       ${tracker?`<section class="reunion-confirmation" aria-label="Attendance confirmation">
@@ -456,7 +456,7 @@ export const page={
           (!tracker||Number(values.children)<2?row('merchChildren','Number of kids’ T-shirts',saved?.merch?.children,[['','Choose an option'],['0','None'],['1','1 child'],['2','2 children']].filter(([n])=>!tracker||!n||Number(n)<=2-Number(values.children)))+
           Array.from({length:Math.min(Number(saved?.merch?.children)||0,tracker?Math.max(0,2-Number(values.children)):2)},(_,i)=>row('merchKid'+i,'Child '+(i+1)+' T-shirt size',saved?.merch?.kids?.[i])).join(''):''))}
       </section>`:''}
-      ${renderAgenda(e,{canVolunteer:Boolean(enabled && accepting && tracker)})}
+      ${renderAgenda(e,{events,canVolunteer:Boolean(enabled && accepting && tracker)})}
       ${performances}
       ${tracker?`<section class="reunion-section" id="reunion-details">
         <details class="reunion-details-panel"${missingDetails||showSaved?' open':''}><summary><h2>Your reunion details</h2><span>${missingDetails?missing.length+' details to complete':'Complete · review or edit'}</span></summary>
@@ -749,7 +749,7 @@ export const page={
       <h2>Recent activity (IST)</h2>${list(events.map(r=>e(time.format(r.occurred))+' · '+e(r.name||'Anonymous')+' · '+e(labels[r.event])+' · '+e(r.path)),'No activity yet.')}
       ${next?'<p>The export includes a link to the next batch of events.</p>':''}`;
   },
-  adminSummary(coverage,attendees){
+  adminSummary(coverage,attendees,events=false){
     const stats=[
       ['Yearbook submissions',coverage.filter(r=>r.submitted).length,coverage.length],
       ['Profile details saved on this site',coverage.filter(r=>r.edited).length,coverage.length],
@@ -761,7 +761,7 @@ export const page={
     const yes=value=>value?'Yes':'Missing';
     const table=(head,rows)=>`<div class="admin-table-wrap"><table class="admin-table"><thead><tr>${head.map(label=>`<th scope="col">${e(label)}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(([person,...cells])=>`<tr><th scope="row">${link('/people/'+person.id,person.name)}</th>${cells.map(value=>`<td>${e(value)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-    return `<p>${link('/admin?view=tools','Admin tools')} · ${link('/admin/analytics','Site analytics')} · ${link('/spotlight/admin','Spotlight Us')} · ${link('/admin/memory-walls','Memory Wall Studio')} · ${link('/admin/image-orientation','Image Orientation')} · ${link('/admin/export?kind=reunion','Download attendee logistics (Excel)')}</p>
+    return `<p>${link('/admin?view=tools','Admin tools')} · ${link('/admin/analytics','Site analytics')} · ${events?link('/spotlight/admin','Spotlight Us')+' · '+link('/poty/host','POTY host')+' · ':''}${link('/admin/memory-walls','Memory Wall Studio')} · ${link('/admin/image-orientation','Image Orientation')} · ${link('/admin/export?kind=reunion','Download attendee logistics (Excel)')}</p>
       <div class="admin-stats">${stats.map(([label,number,total])=>`<div><strong>${number} / ${total}</strong><span>${e(label)}</span></div>`).join('')}</div>
       <h2>Confirmed attendees</h2><p>See which critical details are missing, including sizes for everyone in the party.</p>
       <section id="reunion-reminders">
