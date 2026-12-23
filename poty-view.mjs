@@ -1,5 +1,8 @@
 import {potyCSS, potyBannerCSS} from './poty-style.mjs';
 
+// Self-contained so the isolated rehearsal can render the same components in the browser.
+export function renderPoty(model) {
+const demo = model?.demo;
 const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const hidden = (name,value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
 const phases = {draft:'Draft',nominations:'Nominations open',shortlist:'Shortlisting',voting:'Vote now',closed:'Awaiting reveal',revealed:'Results'};
@@ -7,19 +10,13 @@ const kinds = {single:'One classmate',pair:'A pair of classmates',dorm_pct:'Dorm
 const popular = a => ['pair','single'].includes(a.kind);
 const count = (n,s) => n+' '+s+(n===1?'':'s');
 const turnout = a => `<span data-turnout>${count(a.total,'vote')} cast</span>`;
-const path = view => view === 'play' ? '/poty' : '/poty/'+view;
+const path = view => demo ? '/poty/demo?view='+view : view === 'play' ? '/poty' : '/poty/'+view;
 const star = '<span aria-hidden="true">★</span>';
 const miniature = `<span class="py-mini" aria-hidden="true">${star.repeat(5)}</span>`;
 const caption = 'Twenty years on. The awards are back. So are the opinions.';
-export function potyBanner() {
-  return `<style>${potyBannerCSS}</style><a class="py-banner" href="/poty"><span>
-    <span class="py-kicker">Sun, 27 Dec · 7:30 pm · Jaigarh Banquet</span>
-    <strong>POTY Awards <i>(20 years later)</i></strong>
-    <span>${caption}</span></span>${miniature}<b>View awards →</b></a>`;
-}
 function form(view,a,action,body,label,confirm='') {
-  return `<form method="post" action="/poty/action"${confirm?' data-confirm="'+e(confirm)+'"':''}>
-    ${hidden('view',view)}${hidden('action',action)}${a?hidden('id',a.id)+hidden('version',a.version):''}
+  return `<form ${demo?'method="dialog" action="/poty/demo"':'method="post" action="/poty/action"'}${confirm?' data-confirm="'+e(confirm)+'"':''}>
+    ${model.live&&!demo?hidden('audience','batch'):''}${hidden('view',view)}${hidden('action',action)}${a?hidden('id',a.id)+hidden('version',a.version):''}
     ${body}<button type="submit">${e(label)}</button></form>`;
 }
 const hostForm = (...args) => form('host',...args);
@@ -56,12 +53,12 @@ function outcome(a,preview=false) {
 }
 function manage(groups,a) {
   if (a.phase==='revealed') return outcome(a);
-  if (a.phase==='closed') return step(a,'revealed','Reveal winner','', 'Publish the result for “'+a.title+'” for the five organisers?')+outcome(a,true);
+  if (a.phase==='closed') return step(a,'revealed','Reveal winner','', demo?'Reveal this sample result?':model.live?'Reveal this winner to the entire batch?':'Publish the result for “'+a.title+'” for the five organisers?')+outcome(a,true);
   if (a.phase==='draft') {
     let start;
     if (popular(a)) start=step(a,'nominations','Open nominations');
     else if(a.kind==='section') start=step(a,'closed','Lock winner',`<label>Winning section<select required name="section"><option value="">Select a section</option>${options(['A','B','C','D'].map(s=>[s,'Section '+s]))}</select></label>`,'Lock this section as the winner? You can reveal it separately.');
-    else start=step(a,'closed','Lock attendance','<p>These standings use current reunion RSVPs. Lock the figures before the reveal.</p>','Freeze attendance for this award? Later RSVP changes will be excluded.') + results(a,true);
+    else start=step(a,'closed','Lock attendance',`<p>${demo?'These standings use sample RSVPs.':'These standings use current reunion RSVPs.'} Lock the figures before the reveal.</p>`,'Freeze attendance for this award? Later RSVP changes will be excluded.') + results(a,true);
     return start+editor(groups,a);
   }
   if(a.phase==='voting') return (a.total===0?step(a,'shortlist','Back to shortlist','','Cancel this poll before anyone votes?'):'') + step(a,'closed','Close voting',`<p><b>${turnout(a)}.</b> Closing the poll keeps the winner private until you reveal the result.</p>`,'Stop accepting votes for “'+a.title+'”?') + results(a,false);
@@ -70,7 +67,7 @@ function manage(groups,a) {
   const list=entries.map(c=>shortlist ?
     `<label class="py-row"><input type="checkbox" name="pick" value="${e(c.key)}"${c.selected?' checked':''}>${candidate(c,a.kind,true)}</label>` :
     `<div class="py-row">${candidate(c,a.kind,true)}</div>`).join('');
-  if(shortlist) return step(a,'voting','Open live vote',`<p>Choose at least two finalists. Only one award can be put to a vote at a time.</p>${list}`,'Start live voting with these finalists?') + step(a,'nominations','Reopen nominations');
+  if(shortlist) return step(a,'voting',demo?'Open sample vote':'Open live vote',`<p>Choose at least two finalists. Only one award can be put to a vote at a time.</p>${list}`,demo?'Start a sample vote with these finalists?':'Start live voting with these finalists?') + step(a,'nominations','Reopen nominations');
   return `<p><a href="${jump('host',a.id)}">Refresh nominations</a> · ${count(entries.length,'distinct '+(a.kind==='pair'?'pair':'nominee'))}. ${entries.length<2?'Two or more are needed for a vote.':''}</p>
     ${entries.length>=2?step(a,'shortlist','Close nominations & shortlist','', 'Stop accepting nominations for “'+a.title+'”?'):''}
     ${entries.length?'':step(a,'draft','Return to draft')}${list}`;
@@ -101,14 +98,14 @@ function play(people,a) {
     default: return '<p>Nominations haven’t opened yet.</p>';
   }
 }
-const jump=(view,id)=>path(view)+'?id='+encodeURIComponent(id)+'#poty';
+const jump=(view,id)=>path(view)+(demo?'&id=':'?id=')+encodeURIComponent(id)+'#poty';
 function stage(a) {
   const voting=a?.phase==='voting', revealed=a?.phase==='revealed', closed=a?.phase==='closed';
   const show=voting||closed||revealed;
   const winners=revealed?a.candidates.filter(c=>c.winner):[];
   return `<div class="py-stage">
-    <div class="py-stage-controls"><a href="/poty">← Awards</a><button type="button" data-screen>Full screen</button></div>
-    <div class="py-kicker">IIMA ’06 &nbsp; ${star} &nbsp; POTY Awards</div>
+    <div class="py-stage-controls"><a href="${demo?path('host')+'&amp;id='+(a?.id||0):'/poty'}">← ${demo?'Preview':'Awards'}</a><button type="button" data-screen>Full screen</button></div>
+    <div class="py-kicker">${demo?'Preview · Sample data':'IIMA ’06'} &nbsp; ${star} &nbsp; POTY Awards</div>
     <h1>${show?e(a.title):'POTY Awards'}</h1>
     <p>${show?e(a.description):caption}</p>
     ${revealed?`<div class="py-kicker">${star} ${winners.length>1?'Joint winners':winners.length?'Winner':'No winner'} ${star}</div>
@@ -124,13 +121,13 @@ function desk(m,a) {
   const drafts=awards.filter(b=>b.phase==='draft'&&popular(b));
   const live=awards.find(b=>b.phase==='voting');
   const links=groups.map(g=>awards.filter(b=>b.group===g));
-  const tab=(v,label)=>`<a href="${path(v)}${v!=='stage'&&a&&a.phase!=='draft'?'?id='+a.id:''}"${v===view?' aria-current="page"':''}>${label}</a>`;
+  const tab=(v,label)=>`<a href="${path(v)}${v!=='stage'&&a&&a.phase!=='draft'?(demo?'&amp;id=':'?id=')+a.id:''}"${v===view?' aria-current="page"':''}>${label}</a>`;
   return `<div class="py-head">
     <div class="py-top"><div class="py-kicker">Sun, 27 Dec · 7:30 pm · Jaigarh Banquet</div>
     ${host?`<div class="py-tabs">${tab('play','Participate')}${tab('host','Host')}${tab('stage','Projector')}</div>`:''}</div>
     <h1>POTY Awards <i>(20 years later)</i></h1>
     <p>${caption}</p>
-    <small>Organiser access only · Opening nominations or a vote keeps it within this group.</small>
+    ${demo?'':host?`<small>${m.live?'Live for the batch · Host actions affect everyone.':'Organiser access only · Launch keeps award edits and clears trial nominations and votes. <a href="/poty/demo">View sample nominations →</a> · '}<a href="/reunion/review">Organiser review</a></small>`:m.live?'':'<small>Organiser access only</small>'}
     <div class="py-arches">${groups.map((g,i)=>{
       const members=links[i], target=members.find(b=>b.phase==='voting') || members[0];
       const text=`${star}<b>${e(g)}</b><span>${target?count(members.length,'award'):'Coming up'}</span>`;
@@ -138,13 +135,14 @@ function desk(m,a) {
     }).join('')}</div>
   </div>
   ${!a&&m.notice?`<p class="py-note" role="status">${e(m.notice)}</p>`:''}
-  ${live&&a!==live?`<a class="py-note" href="${jump(view,live.id)}">● Live vote · ${e(live.title)} →</a>`:''}
+  ${live&&a!==live?`<a class="py-note" href="${jump(view,live.id)}">● ${demo?'Sample':'Live'} vote · ${e(live.title)} →</a>`:''}
   ${managing?`<div class="py-tools">${editor(groups)}${drafts.length?hostForm(null,'openAll','','Open nominations for '+count(drafts.length,'draft'),'Open nominations for all eligible draft awards?'):''}</div>`:''}
   ${a?`<div class="py-layout">
     <div class="py-list"><h2>${e(a.group)}</h2>
       ${awards.filter(b=>a.group===b.group).map(b=>`<a href="${jump(view,b.id)}"${a===b?' aria-current="true"':''}>${e(b.title)}<small>${b.phase==='voting'&&b.choice?'✓ Voted':b.phase==='nominations'&&b.mine?'✓ Nominated':phases[b.phase]}</small></a>`).join('')}
     </div>
     <div id="poty" class="py-card">
+      ${demo?'<a class="py-return" href="#preview">↑ Preview · Sample data</a>':''}
       ${m.notice?`<p class="py-note" role="status">${e(m.notice)}</p>`:''}
       <label class="py-switch">Choose an award<select data-award>${groups.map((g,i)=>links[i].length?`<optgroup label="${e(g)}">${options(links[i].map(b=>[jump(view,b.id),b.title+' · '+phases[b.phase]]),jump(view,a.id))}</optgroup>`:'').join('')}</select></label>
       <div class="py-kicker">${phases[a.phase]} · ${kinds[a.kind]}</div>
@@ -152,13 +150,25 @@ function desk(m,a) {
       ${managing?manage(groups,a):play(m.people,a)}
     </div></div>`:
     `<div class="py-card py-empty"><h2>${managing?'Create your first award':'The stage is set'}</h2>
-    ${managing?'':`<p>Nominations haven’t opened yet.</p>${host?'<a class="cta cta-primary" href="/poty/host">Host · Open nominations →</a>':''}`}</div>`}
+    ${managing?'':`<p>Nominations haven’t opened yet.</p>${host?`<a class="cta cta-primary" href="${path('host')}">Host · Open nominations →</a>`:''}`}</div>`}
   `;
 }
-export function potyPage(m) {
+  if(!model) return {caption,miniature};
+  const m=model;
   const a=m.awards.find(b=>b.id===Number(m.focus)) || (m.view==='stage'?null:m.awards[0]);
-  return `<style>${potyCSS}</style><div class="py" data-stamp="${e(m.stamp)}">
-    ${m.view==='stage'?stage(a):desk(m,a)}
+  return m.view==='stage'?stage(a):desk(m,a);
+}
+export function potyBanner() {
+  const {caption,miniature}=renderPoty();
+  return `<style>${potyBannerCSS}</style><a class="py-banner" href="/poty"><span>
+    <span class="py-kicker">Sun, 27 Dec · 7:30 pm · Jaigarh Banquet</span>
+    <strong>POTY Awards <i>(20 years later)</i></strong>
+    <span>${caption}</span></span>${miniature}<b>View awards →</b></a>`;
+}
+
+export function potyPage(m) {
+  return `<style>${potyCSS}</style><div class="py" data-stamp="${String(m.stamp).replace(/[^0-9-]/g,"")}">
+    ${renderPoty(m)}
     <div class="py-update" role="status" hidden></div>
     </div><script src="/poty/client.js" defer></script>`;
 }

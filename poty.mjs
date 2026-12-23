@@ -84,7 +84,8 @@ export async function potyAction(ctx,f) {
   const now=Date.now();
   if(action==='openAll'){
     const opened=await all(`UPDATE poty_awards SET phase='nominations',version=version+1,updated=?
-      WHERE phase='draft' AND kind IN ('single','pair') RETURNING id`,now);
+      WHERE phase='draft' AND kind IN ('single','pair')
+        AND EXISTS(SELECT 1 FROM reunion_launch WHERE section='poty')=? RETURNING id`,now,Number(!!ctx.live));
     return opened.length?saved('Nominations opened for '+opened.length+' awards.',opened[0].id):fail('There are no draft polls to open.');
   }
   const a=id?await one("SELECT * FROM poty_awards WHERE id=? AND phase!='archived'",id):null;
@@ -95,7 +96,8 @@ export async function potyAction(ctx,f) {
       return fail('Choose a group and an award type, then add a short title and description.');
     try{
       const row=action==='create'
-        ?await one('INSERT INTO poty_awards(category,title,description,kind,updated) VALUES(?,?,?,?,?) RETURNING id',group,title,description,kind,now)
+        ?await one(`INSERT INTO poty_awards(category,title,description,kind,updated) SELECT ?,?,?,?,?
+          WHERE EXISTS(SELECT 1 FROM reunion_launch WHERE section='poty')=? RETURNING id`,group,title,description,kind,now,Number(!!ctx.live))
         :await one(`UPDATE poty_awards SET category=?,title=?,description=?,kind=?,updated=?,version=version+1
           WHERE id=? AND version=? AND phase='draft' RETURNING id`,group,title,description,kind,now,id,version);
       return row?saved('Award saved.',row.id):stale();

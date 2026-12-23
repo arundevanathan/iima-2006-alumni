@@ -42,7 +42,7 @@ test('a classmate publishes one line per topic under their own name, can edit it
   assert.equal((await call('/spotlight/1',classmate)).status,404);
 
   assert.match(after(await call('/spotlight/submission',classmate,submit())),/result=stale/);
-  assert.match(after(await call('/spotlight/submission',classmate,submit({topic:'other',line:'I host a quiz.'}))),/result=saved/);
+  assert.match(after(await call('/spotlight/submission',classmate,submit({topic:'impact',line:'I host a quiz.'}))),/result=saved/);
   const original=stored(sqlite).revision;
   assert.match(after(await call('/spotlight/submission',admin,submit({revision:original,member:'2',line:'Attempted change'}))),/result=stale/);
   assert.match(after(await call('/spotlight/submission',classmate,submit({revision:original,line:'I now paint on canvas.'}))),/result=saved/);
@@ -53,26 +53,31 @@ test('a classmate publishes one line per topic under their own name, can edit it
 
   assert.match(after(await call('/spotlight/submission',classmate,submit({revision:stored(sqlite).revision,action:'delete'}))),/result=deleted/);
   assert.doesNotMatch(await body(await call('/spotlight/2',admin)),/I now paint on canvas\./);
-  assert.match(after(await call('/spotlight/submission',classmate,submit({topic:'other',revision:stored(sqlite,2,'other').revision,action:'delete'}))),/result=deleted/);
+  assert.match(after(await call('/spotlight/submission',classmate,submit({topic:'impact',revision:stored(sqlite,2,'impact').revision,action:'delete'}))),/result=deleted/);
   assert.equal((await call('/spotlight/2',admin)).status,404);
   assert.doesNotMatch(await body(await call('/spotlight',admin)),/href="\/spotlight\/2#line-/);
 });
 
-test('admin review groups the published lines and grants a spreadsheet-safe CSV to admins only',async()=>{
-  const {call,admin,classmate}=await setup();
+test('admin review groups supported lines and grants a spreadsheet-safe CSV to organiser admins only',async()=>{
+  const {call,admin,classmate,sqlite}=await setup();
   assert.match(after(await call('/spotlight/submission',classmate,submit({line:'=1+1, "piano"'}))),/result=saved/);
   assert.match(after(await call('/spotlight/submission',admin,submit({topic:'fitness',line:'I run on Sundays.'}))),/result=saved/);
+  sqlite.exec("INSERT INTO spotlight_submissions VALUES (1,'other','Retired topic line',1,'legacy')");
   assert.equal((await call('/spotlight/admin',classmate)).status,404);
   assert.equal((await call('/spotlight/admin/submissions.csv',classmate)).status,404);
   const html=await body(await call('/spotlight/admin',admin));
   assert.match(html,/2 lines from 2 classmates/);
+  assert.doesNotMatch(html,/Retired topic line|review-other|Test spotlight/);
   assert.ok(html.indexOf('I run on Sundays.')<html.indexOf('=1+1, &quot;piano&quot;'));
   const csv=await call('/spotlight/admin/submissions.csv',admin);
   assert.equal(csv.status,200);
   assert.match(csv.headers.get('Content-Type'),/^text\/csv/);
   assert.equal(csv.headers.get('Cache-Control'),'private, no-store');
   assert.match(csv.headers.get('Content-Disposition'),/spotlight-us-submissions\.csv/);
-  assert.match(await csv.text(),/"Celebrating the arts","Test Classmate","'=1\+1, ""piano"""/);
+  const csvText=await csv.text();
+  assert.match(csvText,/"Celebrating the arts","Test Classmate","'=1\+1, ""piano"""/);
+  assert.doesNotMatch(csvText,/Retired topic line|Ira Vardekar/);
+  assert.doesNotMatch(await body(await call('/spotlight?topic=other',admin)),/Retired topic line|value="other"/);
 });
 
 test('bad inputs, cross-origin requests, and a missing migration are handled without writes',async()=>{
@@ -81,6 +86,7 @@ test('bad inputs, cross-origin requests, and a missing migration are handled wit
     assert.match(after(await call('/spotlight/submission',classmate,submit({line}))),/result=invalid/);
   }
   assert.equal((await call('/spotlight/submission',classmate,submit({topic:'invalid'}))).status,400);
+  assert.equal((await call('/spotlight/submission',classmate,submit({topic:'other'}))).status,400);
   const cross=new Request('https://test.example/spotlight/submission',{
     method:'POST',headers:{Cookie:classmate,Origin:'https://elsewhere.test'},body:new URLSearchParams(submit())
   });
@@ -91,4 +97,52 @@ test('bad inputs, cross-origin requests, and a missing migration are handled wit
   assert.match(await body(await preview.call('/spotlight',preview.classmate)),/Spotlight submissions are temporarily unavailable/);
   assert.equal((await preview.call('/spotlight/submission',preview.classmate,submit())).status,503);
   assert.equal((await preview.call('/spotlight/admin/submissions.csv',preview.admin)).status,503);
+});
+
+test('sample spotlights are visible only to organisers before launch and never create submissions',async()=>{
+  const {call,admin,classmate,sqlite}=await setup();
+  const gallery=await body(await call('/spotlight',admin));
+  assert.equal(gallery.match(/Test spotlight · Organisers only/g).length,4);
+  assert.match(gallery,/href="\/reunion\/review"/);
+  assert.match(gallery,/name="audience" value="review"/);
+  const classmateGallery=await body(await call('/spotlight',classmate));
+  assert.doesNotMatch(classmateGallery,/Test spotlight · Organisers only|\/spotlight\/sample\//);
+  for(const topic of ['fitness','arts','impact','passion']){
+    const path='/spotlight/sample/'+topic;
+    assert.ok(gallery.includes('href="'+path+'"'));
+    assert.equal((await call(path,classmate)).status,404);
+    const detail=await body(await call(path,admin));
+    assert.match(detail,/Test spotlight · Organisers only/);
+    assert.ok(detail.includes('/assets/spotlight-'+topic+'.webp'));
+    assert.match(detail,/href="\/spotlight">← Back to Spotlight Us/);
+    assert.match(detail,/href="\/reunion\/review"/);
+    const story=detail.split('<div class="spotlight-page spotlight-person">')[1];
+    assert.doesNotMatch(story,/View profile|Edit your line/);
+  }
+  assert.equal((await call('/spotlight/sample/other',admin)).status,404);
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM spotlight_submissions').get().total,0);
+});
+
+test('launch clears review lines and old forms cannot publish to the batch',async()=>{
+  const {call,admin,classmate,sqlite}=await setup();
+  const trial=submit({audience:'review',line:'A trial line for review.'});
+  assert.match(after(await call('/spotlight/submission',admin,trial)),/result=saved/);
+  assert.equal((await call('/spotlight/submission',admin,submit({audience:'batch'}))).status,409);
+
+  sqlite.exec("INSERT INTO reunion_launch VALUES ('spotlight',1,1,0)");
+  assert.equal(stored(sqlite,1),undefined);
+  assert.equal((await call('/spotlight/sample/arts',admin)).status,404);
+  assert.equal((await call('/spotlight/submission',admin,trial)).status,409);
+  assert.equal((await call('/spotlight/submission',admin,submit())).status,409);
+  const liveGallery=await body(await call('/spotlight',classmate));
+  assert.match(liveGallery,/name="audience" value="batch"/);
+  assert.match(liveGallery,/Your name, photo and line will be visible to batchmates/);
+  assert.doesNotMatch(liveGallery,/A trial line for review|Test spotlight · Organisers only/);
+
+  const liveStory=await call('/spotlight/submission',classmate,submit({audience:'batch'}));
+  assert.match(after(liveStory),/result=saved/);
+  assert.match(await body(await call(after(liveStory),classmate)),/Your line is visible to batchmates/);
+  const liveHome=await body(await call('/',admin));
+  assert.match(liveHome,/I paint and &lt;sketch&gt; around town/);
+  assert.doesNotMatch(liveHome,/A trial line for review|Test spotlight · Organisers only|Organiser access · Sun/);
 });

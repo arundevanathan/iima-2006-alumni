@@ -296,7 +296,7 @@ Design: `docs/superpowers/specs/2026-12-10-who-did-i-hang-with-design.md`.
 
 The programme in `agenda.mjs` is a snapshot of the 26–28 December 2026 itinerary checked against the v2 PDF. Update both the programme and download when timings change. Never publish the tracker or its operational columns.
 
-Apply `migrations/0041_spotlight.sql` followed by `migrations/0042_reunion_events.sql` to the target D1 database. Copy these six event files from the isolated preview's R2 prefix `machate-raho-2026/` to the same prefix in the target bucket.
+Apply `migrations/0041_spotlight.sql` then `migrations/0042_reunion_events.sql` then `migrations/0043_reunion_launch.sql` to the target D1 database. Copy these six event files from the isolated preview's R2 prefix `machate-raho-2026/` to the same prefix in the target bucket.
 
 - `machate-raho.webp` is the public mark used at sign-in.
 - `spotlight-fitness.webp`, `spotlight-arts.webp`, `spotlight-impact.webp` and `spotlight-passion.webp` are the restricted topic illustrations.
@@ -304,7 +304,15 @@ Apply `migrations/0041_spotlight.sql` followed by `migrations/0042_reunion_event
 
 Keep demo data and preview configuration isolated. The Machate Raho preview uses its own D1 and R2 bindings, a preview invitation and the existing demo switch with `MACHATE_PREVIEW=1`. Production keeps the existing theme preference and normal email sign-in.
 
-Both sections require membership in `reunion_event_access`. Site administrators have no bypass. A row grants access to participate, and `host=1` additionally grants control of POTY and the projector. Spotlight review and CSV export require site admin rights as well as membership. The membership list lives only in D1. The shared programme still lists both events. Home features the four most recently updated Spotlight authors.
+### Organiser review and launch
+
+Share `/reunion/review` with the organisers. They use normal sign-in. During review both sections require a row in `reunion_event_access`. Only hosts can see the samples, use POTY host and projector controls, or publish either section. Site administrators have no bypass. The Spotlight CSV requires both host and administrator access.
+
+The four fictional Spotlight examples and populated POTY previews are rendered without inserting data. Changes on the POTY sample screens stay on the device and disappear on reload. Make lasting award list edits at `/poty/host`. All submissions and votes made in the private trial are disposable.
+
+Use **Reset test data & go live** for one section at a time. Check the trial counts and confirm. For POTY you can open nominations immediately for all active individual and pair awards or keep them as drafts. The first launch commits the reset and audience change together. Spotlight clears trial lines. POTY clears trial nominations, votes, shortlists, locked figures and results, preserving the edited award list and archived items. The section then appears for signed-in classmates and its review card shows the batch link and WhatsApp share option. The other section does not change.
+
+Keep the launch rows in `reunion_launch` permanently. Each primary key prevents a second reset of that section. The migration alone does not launch either section.
 
 ### Running POTY Awards
 

@@ -70,7 +70,7 @@ const shareTitle = 'Kal · Aaj · Aur Kal | IIMA Class of 2006';
 const shareDescription = 'Reconnect with classmates, revisit campus memories, and get ready for the IIMA Class of 2006 reunion.';
 const shareMeta = (preview={}) => {
   const title=preview.title||shareTitle,description=preview.description||shareDescription;
-  const eventBrand=!preview.url || preview.url.endsWith('/spotlight');
+  const eventBrand=!preview.url || preview.url.endsWith('/spotlight') || preview.url.endsWith('/poty');
   return `<meta name="description" content="${e(description)}">
     <meta property="og:type" content="website"><meta property="og:title" content="${e(title)}">
     <meta property="og:description" content="${e(description)}"><meta name="twitter:card" content="summary">
@@ -438,7 +438,7 @@ export const page={
       <header class="reunion-cover"><p class="class-label">IIM Ahmedabad · Class of 2006</p>
         <h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1>
         <p>20-year reunion · 26–28 December 2026 · Taj Amer, Jaipur</p>
-        <div class="reunion-jumps"><a href="#reunion-agenda">View agenda</a>${events?'<a href="/spotlight">Spotlight Us</a><a href="/poty">POTY Awards</a>':''}</div>
+        <div class="reunion-jumps"><a href="#reunion-agenda">View agenda</a>${events?.spotlight?'<a href="/spotlight">Spotlight Us</a>':''}${events?.poty?'<a href="/poty">POTY Awards</a>':''}</div>
         ${countdown()}
       </header>
       ${tracker?`<section class="reunion-confirmation" aria-label="Attendance confirmation">
