@@ -291,3 +291,17 @@ Design: `docs/superpowers/specs/2026-12-10-who-did-i-hang-with-design.md`.
   people at the top of nearly everyone's list only because they are in most photos, change it to `affinity`.
 - **Rollout:** deploy with `GALAXY=admin`; press "Recompute galaxy now"; look at a dozen galaxies and the top-5
   list; then set `GALAXY=on`.
+
+## Machate Raho and Spotlight Us
+
+The programme in `agenda.mjs` is a snapshot of the 26–28 December 2026 itinerary checked against the v2 PDF. Update both the programme and download when timings change. Never publish the tracker or its operational columns.
+
+Before deploying this release, apply only `migrations/0041_spotlight.sql` to the target D1 database. Copy these six event files from the isolated preview's R2 prefix `machate-raho-2026/` to the same prefix in the target bucket.
+
+- `machate-raho.webp` is the public mark used at sign-in.
+- `spotlight-fitness.webp`, `spotlight-arts.webp`, `spotlight-impact.webp` and `spotlight-passion.webp` are the signed-in topic illustrations.
+- `agenda-v2.pdf` is the original three-page file served to members at `/reunion/agenda.pdf`.
+
+Keep demo data and preview configuration isolated. The Machate Raho preview uses its own D1 and R2 bindings, a preview invitation and the existing demo switch with `MACHATE_PREVIEW=1`. Production keeps the existing theme preference and normal email sign-in.
+
+Members publish their own lines to the signed-in batch immediately. Home features the four most recently updated authors. The gallery lists all current entries. Test publish, edit and withdrawal, profile links, the admin export and the agenda download with the isolated demo accounts.

@@ -1,3 +1,4 @@
+import {spotlightBannerCSS} from "./spotlight-banner.mjs";
 import {fundraisingCSS} from './fundraising.mjs';
 import {lsdCSS} from './lsd-style.mjs';
 import {tnCSS} from './tnite-style.mjs';
@@ -5,9 +6,10 @@ import {reminderSubject,reminderBody} from './reunion-reminder.mjs';
 import {isMemorial, memorialName, memorialPhotos, memorialCSS} from './memorial.mjs';
 import { galaxyCSS } from './galaxy-client.mjs';
 import {navigationLinks,mobileNavigation,mobileNavCSS} from './navigation.mjs';
-import { agenda, missingReunionDetails, outings, partySummary, reunionValues } from './reunion.mjs';
+import { agendaCSS, renderAgenda } from './agenda.mjs';
+import { missingReunionDetails, outings, partySummary, reunionValues } from './reunion.mjs';
 import { socialScript } from './social.mjs';
-import { fontFaces, theme, tokens } from './theme.mjs';
+import { fontFaces, theme, tokens, reunionBrandCSS } from './theme.mjs';
 export const escape = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const e=escape;
 const link=(href,label)=>`<a href="${e(href)}">${e(label)}</a>`;
@@ -51,17 +53,31 @@ const portrait=(person,lazy=true,width=96,sizes='')=>person.portrait
   : `<span class="initials" aria-hidden="true">${e(person.name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join(''))}</span>`;
 const reunionTitle='Kal • Aaj • Aur Kal';
 const titleCreative=()=>`<span>Kal</span><span aria-hidden="true">•</span><span>Aaj</span><span aria-hidden="true">•</span><span>Aur Kal</span>`;
+const reunionLogo = (cls='',loading='eager') => `<img class="${cls}" src="/assets/machate-raho.webp" alt="Machate Raho · Class of ’06 · 20 years later" loading="${loading}">`;
+const reunionArt = `<div class="reunion-art">
+  <svg viewBox="0 0 560 342" aria-hidden="true" focusable="false">
+    <path fill="#1f4e6e" d="M0 342V195A140 140 0 0 1 140 55V342Z"/>
+    <path fill="#c4573a" d="M560 342V195A140 140 0 0 0 420 55V342Z"/>
+    <path fill="#4f5e3a" d="M348 342V196a83 83 0 0 1 166 0V342Z"/>
+    <path fill="#8b3f2f" d="M35 342V196a83 83 0 0 1 166 0V342Z"/>
+    ${Array.from({length:11},(_,i)=>`<path d="M${39+i*6} 342V196a${79-i*6} ${79-i*6} 0 0 1 ${158-i*12} 0V342" fill="none" stroke="#d77a5b" stroke-width="3"/>`).join('')}
+    <path fill="#fef6ed" d="M111 342V169a169 169 0 0 1 338 0V342Z"/>
+    <path fill="#c98a3e" d="M102 342a69 69 0 0 1 138 0Z"/>
+    <path fill="#4f5e3a" d="M66 342a49 49 0 0 1 98 0Z"/>
+    ${Array.from({length:6},(_,i)=>`<path d="M${390+i*6} 342V279a${65-i*6} ${65-i*6} 0 0 1 ${130-i*12} 0V342" fill="none" stroke="#e4c08a" stroke-width="4"/>`).join('')}
+  </svg>${reunionLogo()}</div>`;
 const shareTitle = 'Kal · Aaj · Aur Kal | IIMA Class of 2006';
 const shareDescription = 'Reconnect with classmates, revisit campus memories, and get ready for the IIMA Class of 2006 reunion.';
 const shareMeta = (preview={}) => {
   const title=preview.title||shareTitle,description=preview.description||shareDescription;
+  const eventBrand=!preview.url || preview.url.endsWith('/spotlight');
   return `<meta name="description" content="${e(description)}">
     <meta property="og:type" content="website"><meta property="og:title" content="${e(title)}">
     <meta property="og:description" content="${e(description)}"><meta name="twitter:card" content="summary">
     <meta property="og:site_name" content="IIMA Class of 2006">
     ${preview.url?`<meta property="og:url" content="${e(preview.url)}">`:''}
-    <meta property="og:image" content="https://iima-class-of-2006.in/campus/logo.png">
-    <meta property="og:image:alt" content="IIM Ahmedabad logo">`;
+    <meta property="og:image" content="https://iima-class-of-2006.in/${eventBrand?'assets/machate-raho.webp':'campus/logo.png'}">
+    <meta property="og:image:alt" content="${eventBrand?'Machate Raho · IIMA Class of 2006':'IIM Ahmedabad logo'}">`;
 };
 const paths={like:'M20 8c0 4-8 9-8 9S4 12 4 8a4 4 0 0 1 8-1 4 4 0 0 1 8 1Z',comment:'M5 5h14v10h-7l-4 4v-4H5z',tag:'M4 5h9l7 7-7 7-9-9z M8 8h.1',edit:'M3 21l2-6L17 3a2.8 2.8 0 0 1 4 4L9 19z M5 15l4 4 M15 5l4 4',close:'m6 6 12 12M18 6 6 18'};
 const iconGraphic = kind => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[kind]}"/></svg>`;
@@ -209,6 +225,8 @@ export const siteCSS = `
   ${tnCSS}
   ${lsdCSS}
   ${fundraisingCSS}
+  ${agendaCSS}
+  ${spotlightBannerCSS}
   .alumni-home :is(.tn-studio-teaser,.lsd-teaser){position:relative;isolation:isolate;cursor:pointer}
   .alumni-home :is(.tn-tease-btn,.lsd-teaser .lsd-action){position:static}
   .alumni-home :is(.tn-tease-btn,.lsd-teaser .lsd-action)::after{content:"";position:absolute;inset:0;z-index:2}
@@ -217,6 +235,7 @@ export const siteCSS = `
   ${mobileNavCSS}
   ${memorialCSS}
   ${galaxyCSS}
+  ${reunionBrandCSS}
   .profile-picture-editor{display:flex;align-items:center;gap:1rem}.profile-picture-editor [data-portrait-preview]{width:92px;flex:0 0 92px;aspect-ratio:1}.profile-picture-editor [data-portrait-preview] img,.profile-picture-editor [data-portrait-preview] .initials{width:100%;height:100%;aspect-ratio:1;border-radius:50%;object-fit:cover;background:var(--tint);display:grid;place-items:center;font-size:1.7rem}.profile-photo-change{display:block;margin:.5rem 0}.profile-picture-editor p{margin:0 0 .5rem}.profile-picture-editor input{max-width:100%}@media(max-width:420px){.profile-picture-editor{align-items:flex-start}.profile-picture-editor [data-portrait-preview]{width:70px;flex-basis:70px}}
   `;
 // FNV-1a over the stylesheet: any style change produces a new URL, so immutable caching is safe.
@@ -232,8 +251,8 @@ export function render(title,body,member,{home=false,active=null,features,shareP
   const menu=navigationLinks(current,features);
   const slug = current==='/' ? 'home' : current ? current.slice(1).replace(/\/$/,'')||'other' : 'other';
   const banded = ['memories','people','gallery'].includes(slug);
-  const footer = member ? `<footer class="site-footer"><div><div class="footer-brand"><p class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</p>
-    <p><span>IIM Ahmedabad · PGP 2004–06</span><span class="footer-tagline">Twenty years on</span></p></div>
+  const footer = member ? `<footer class="site-footer"><div><div class="footer-brand">${reunionLogo("footer-emblem","lazy")}<div><p class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</p>
+    <p><span>IIM Ahmedabad · PGP 2004–06</span><span class="footer-tagline">26–28 December 2026 · Jaipur</span></p></div></div>
     <div class="footer-controls">${themeSwitch('footer-theme')}</div></div></footer>` : '';
   const nav=member?`<nav aria-label="Main navigation"><details class="mobile-menu"><summary aria-label="Menu"><span class="menu-glyph" aria-hidden="true"></span></summary><div>${navigationLinks(current,features)}</div></details><div class="desktop-menu">${menu}</div>
     <a class="notification-bell" href="/notifications" aria-label="Notifications${member.unread?' ('+member.unread+' unread)':''}">
@@ -344,12 +363,15 @@ export const page={
         button.disabled=false;
       }
     });`,
-  home(rows,next,key,me,meet={available:false},unlock=[],fresh=[],nudge=false,hasMemorial=false,tnite="",literary="",fundraising="",galaxy=""){
-    return `<div class="alumni-home"><section class="campus-hero"><div>
-      <p class="class-label">IIM Ahmedabad · Class of 2006</p><h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1>
+  home(rows,next,key,me,meet={available:false},unlock=[],fresh=[],nudge=false,hasMemorial=false,tnite="",literary="",fundraising="",galaxy="",spotlight=""){
+    return `<div class="alumni-home"><section class="campus-hero">
+      <div class="hero-art">${reunionArt}${countdown()?`<a class="seal-link" href="/reunion">${countdown()}</a>`:''}</div>
+      <div><p class="class-label">26–28 December 2026 · Taj Amer, Jaipur</p>
+      <h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1>
       <p class="hero-lede">Twenty years since LKP. Find your batchmates, trade the old stories, and see you in Jaipur.</p>
-      <div class="hero-actions"><a class="cta cta-primary" href="/compose" data-compose-open>Share a memory</a><a class="cta cta-quiet" href="/people/${me}">Edit profile</a></div>
-      </div>${countdown()?`<a class="seal-link" href="/reunion">${countdown()}</a>`:''}</section>
+      <div class="hero-actions"><a class="cta cta-primary" href="/reunion#reunion-agenda">View agenda</a><a class="cta cta-quiet" href="/compose" data-compose-open>Share a memory</a><a class="cta cta-link" href="/people/${me}">Edit profile</a></div>
+      </div></section>
+      ${spotlight}
       ${tnite}
       ${fundraising}
       ${literary}
@@ -398,7 +420,6 @@ export const page={
       <p><a href="/tnite">See the section leaderboards</a></p>
       ${tracker&&accepting?'<p><a class="cta" href="/tnite#tn-volunteer">Volunteer for T-NITE</a></p>':''}
       ${review?'<p><a href="/tnite/volunteers">View section volunteers</a></p>':''}</section>` : '';
-    const entries = rows => rows.map(([time,title,location])=>`<li><span>${e(time)}</span><div><strong>${e(title)}</strong>${location?`<small>${e(location)}</small>`:''}${enabled && accepting && tracker && title==='T-Nite Section Wars'?'<small><a href="/tnite#tn-volunteer">Volunteer for T-NITE</a></small>':''}</div></li>`).join('');
     const row = (key,label,value,options,type='text',prompt='') => {
       const shown=options && value ? options.find(([id])=>id===value)?.[1] : value;
       const control=options?select('value',label,options,value):input('value',label,value,`type="${type}" maxlength="120"${type==='number'?' min="0" max="25"':''}`);
@@ -417,6 +438,7 @@ export const page={
       <header class="reunion-cover"><p class="class-label">IIM Ahmedabad · Class of 2006</p>
         <h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1>
         <p>20-year reunion · 26–28 December 2026 · Taj Amer, Jaipur</p>
+        <div class="reunion-jumps"><a href="#reunion-agenda">View agenda</a><a href="/spotlight">Spotlight Us</a></div>
         ${countdown()}
       </header>
       ${tracker?`<section class="reunion-confirmation" aria-label="Attendance confirmation">
@@ -434,13 +456,7 @@ export const page={
           (!tracker||Number(values.children)<2?row('merchChildren','Number of kids’ T-shirts',saved?.merch?.children,[['','Choose an option'],['0','None'],['1','1 child'],['2','2 children']].filter(([n])=>!tracker||!n||Number(n)<=2-Number(values.children)))+
           Array.from({length:Math.min(Number(saved?.merch?.children)||0,tracker?Math.max(0,2-Number(values.children)):2)},(_,i)=>row('merchKid'+i,'Child '+(i+1)+' T-shirt size',saved?.merch?.kids?.[i])).join(''):''))}
       </section>`:''}
-      <section class="reunion-section" id="reunion-agenda"><h2>Reunion agenda</h2>
-        <div class="reunion-days">${agenda.map(([date,theme,iso,rows,parallel])=>`<details>
-          <summary><time datetime="${iso}">${e(date)}</time><span>${e(theme)}</span></summary>
-          <ol class="reunion-timeline">${entries(rows)}</ol>
-          ${parallel.length?`<h3>Activities for families and alumni</h3><ol class="reunion-timeline">${entries(parallel)}</ol>`:''}
-        </details>`).join('')}</div>
-      </section>
+      ${renderAgenda(e,{canVolunteer:Boolean(enabled && accepting && tracker)})}
       ${performances}
       ${tracker?`<section class="reunion-section" id="reunion-details">
         <details class="reunion-details-panel"${missingDetails||showSaved?' open':''}><summary><h2>Your reunion details</h2><span>${missingDetails?missing.length+' details to complete':'Complete · review or edit'}</span></summary>
@@ -745,7 +761,7 @@ export const page={
     const yes=value=>value?'Yes':'Missing';
     const table=(head,rows)=>`<div class="admin-table-wrap"><table class="admin-table"><thead><tr>${head.map(label=>`<th scope="col">${e(label)}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(([person,...cells])=>`<tr><th scope="row">${link('/people/'+person.id,person.name)}</th>${cells.map(value=>`<td>${e(value)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-    return `<p>${link('/admin?view=tools','Admin tools')} · ${link('/admin/analytics','Site analytics')} · ${link('/admin/memory-walls','Memory Wall Studio')} · ${link('/admin/image-orientation','Image Orientation')} · ${link('/admin/export?kind=reunion','Download attendee logistics (Excel)')}</p>
+    return `<p>${link('/admin?view=tools','Admin tools')} · ${link('/admin/analytics','Site analytics')} · ${link('/spotlight/admin','Spotlight Us')} · ${link('/admin/memory-walls','Memory Wall Studio')} · ${link('/admin/image-orientation','Image Orientation')} · ${link('/admin/export?kind=reunion','Download attendee logistics (Excel)')}</p>
       <div class="admin-stats">${stats.map(([label,number,total])=>`<div><strong>${number} / ${total}</strong><span>${e(label)}</span></div>`).join('')}</div>
       <h2>Confirmed attendees</h2><p>See which critical details are missing, including sizes for everyone in the party.</p>
       <section id="reunion-reminders">
@@ -783,7 +799,7 @@ export const page={
   attendancePreview(rows,csv){return `<p>${rows.length} RSVP updates.</p>${list(rows.map(r=>e(r.join(' · '))),'')}${form('/admin',field('action','attendance-apply')+field('rsvp',csv),'Apply import')}`;}
 };
 
-export function signIn({ selected, maskedEmail, next, mailHelp, feedback, sharePreview }) {
+export function signIn({ selected, maskedEmail, next, mailHelp, feedback, sharePreview, demo=false }) {
   const selection = selected ? `
     <div class="selection">
       <strong>${e(selected.name)}</strong>
@@ -811,14 +827,18 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback, shareP
     a { color:var(--accent); text-decoration:none }
     a:hover { text-decoration:underline }
     :focus-visible { outline:2px solid var(--brick-fired); outline-offset:2px }
-    .shell { background:linear-gradient(90deg,#1c1816e6,#1c181670),url('/campus/arches.webp') center/cover; background-color:var(--night) }
+    .shell { background:linear-gradient(110deg,#faf5e9f5,#faf5e9c9),url('/campus/arches.webp') center/cover; min-height:100svh }
+    :root[data-theme=dark] .shell { background-image:linear-gradient(110deg,#071b2aeb,#0e2f45c9),url('/campus/arches.webp') }
     .masthead { min-height:47px; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:5px clamp(16px,5vw,64px); position:sticky; top:0; z-index:3; background:var(--paper); border-bottom:3px solid var(--brick) }
     .brand { display:flex; align-items:center; gap:10px; color:var(--ink); font:700 1.05rem var(--serif) }
     .brand small { font:600 .72rem var(--sans); letter-spacing:.12em; text-transform:uppercase; color:var(--muted); padding-left:.6rem; border-left:1px solid var(--concrete) }
     .mark { width:29px; height:29px; object-fit:contain; mix-blend-mode:multiply }
     .sign-in-campus { min-height:calc(100svh - 47px); display:grid; align-items:center; padding:clamp(24px,7vw,100px) clamp(16px,7vw,100px) }
     .layout { width:min(1120px,100%); margin:auto; display:grid; grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr); align-items:center; gap:clamp(20px,5vw,74px) }
-    .intro { color:#fff3e3 }
+    .intro { text-align:center }
+    .intro .reunion-title { justify-content:center; font-size:clamp(1.9rem,3.4vw,3.3rem); margin-top:1.25rem }
+    .intro .eyebrow { color:var(--brick); font:700 clamp(.75rem,1.3vw,.95rem)/1.5 var(--sans); margin:.8rem 0 0; letter-spacing:.12em }
+    :root[data-theme=dark] .intro .eyebrow { color:#e4c08a }
     h1,h2 { margin:0; line-height:1.08 }
     html { font-synthesis:none; font-optical-sizing:auto }
     .reunion-title { font:700 clamp(2.8rem,6.7vw,6rem)/1 var(--serif); letter-spacing:-.018em; display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .24em }
@@ -828,7 +848,12 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback, shareP
     :root[data-theme=dark] .mark { mix-blend-mode:normal; background:#fffcf6; border-radius:50%; padding:2px }
     :root[data-theme=dark] .card { box-shadow:0 18px 50px #00000080 }
     .eyebrow { margin:0 0 .6rem; font:500 .75rem var(--mono); letter-spacing:.08em; text-transform:uppercase; color:#f3e4dc }
-    .card { background:var(--paper); border:1px solid var(--line); border-top:3px solid var(--brick); border-radius:50% 50% var(--r) var(--r)/28px 28px var(--r) var(--r); padding-top:clamp(28px,4vw,44px)!important; padding:clamp(18px,3vw,35px); box-shadow:0 18px 50px #1c181650 }
+    .card { background:var(--paper); border:1px solid var(--line); border-top:4px solid var(--brick-fired); border-radius:var(--r); padding:clamp(20px,3vw,40px); box-shadow:0 18px 50px #0e2f4524; min-width:0 }
+    .card h2 { color:var(--brick) }
+    .card button { color:var(--on-brick); width:100% }
+    .card .instructions { font-size:1rem }
+    .theme-switch button { min-height:36px; white-space:nowrap }
+    .theme-switch button:hover { background:var(--tint) }
     h2 { font:650 clamp(1.6rem,3vw,2.1rem)/1.1 var(--serif); letter-spacing:-.015em }
     p { margin:.65rem 0 }
     .instructions,.help,.selection p { color:var(--muted); font-size:.92rem }
@@ -850,9 +875,17 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback, shareP
     @media(max-width:750px) {
       .masthead { min-height:44px }
       .sign-in-campus { min-height:calc(100svh - 44px); align-items:start; padding:1rem .85rem }
-      .layout { grid-template-columns:1fr; margin:0 auto; gap:.85rem }
+      .layout { grid-template-columns:minmax(0,1fr); gap:1rem; width:min(470px,100%); margin:0 auto }
+      .intro .reunion-art { max-width:clamp(242px,40svh,365px) }
+      .intro .reunion-title { margin-top:.8rem; font-size:clamp(1.6rem,7vw,2rem) }
+      .intro .eyebrow { margin-top:.45rem; letter-spacing:.08em }
+      .masthead { padding:6px 12px; gap:6px }
+      .brand { gap:6px }
+      .brand small { font-size:.65rem; letter-spacing:.06em; padding-left:.4rem }
       .reunion-title { font-size:clamp(1.9rem,8vw,3.4rem) }
     }
+    @media(max-width:350px){.brand small{display:none}}
+    ${reunionBrandCSS}
   </style>
 </head>
 <body>
@@ -863,8 +896,12 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback, shareP
     </header>
     <main class="sign-in-campus">
       <div class="layout">
-        <div class="intro"><p class="eyebrow">IIM Ahmedabad · PGP 2004–06</p><h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1></div>
+        <div class="intro">${reunionArt}<h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1><p class="eyebrow">26–28 December 2026 · Taj Amer, Jaipur</p></div>
         <section class="card" aria-labelledby="sign-in-title">
+          ${demo?`<h2 id="sign-in-title">Reunion preview</h2>
+          <p class="instructions">Explore the agenda and try Spotlight Us with fictional classmates. Everything you add stays in this preview.</p>
+          ${form('/preview-demo',field('member','2'),'Enter as a classmate')}
+          <div style="margin-top:.75rem">${form('/preview-demo',field('member','1'),'Enter as an organiser')}</div>`:`
           <h2 id="sign-in-title">Sign in</h2>
           ${!selected&&feedback?`<p role="status" class="help">${e(feedback)}</p>`:''}
           <p class="instructions">Find your name and we’ll send a sign-in link to your email on the batch roster.</p>
@@ -874,7 +911,7 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback, shareP
             <input id="name-search" type="search" autocomplete="off" placeholder="Start typing your name" data-next="${e(next)}">
           </div>
           <ul id="name-results" aria-live="polite"></ul>
-          ${selection}
+          ${selection}`}
 
         </section>
       </div>

@@ -11,18 +11,27 @@ export const fontFaces = `@font-face{font-family:'Source Serif 4';src:url(/fonts
 @font-face{font-family:'Source Serif 4 Fallback';src:local('Times New Roman'),local('TimesNewRomanPSMT'),local('Liberation Serif'),local('Tinos');size-adjust:109.96%;ascent-override:94.22%;descent-override:30.47%;line-gap-override:0.00%}
 @font-face{font-family:'Source Sans 3 Fallback';src:local('Arial'),local('ArialMT'),local('Liberation Sans'),local('Arimo');size-adjust:93.01%;ascent-override:110.09%;descent-override:43.01%;line-gap-override:0.00%}`;
 
-// Design tokens: the "Kahn system". Brick carries structure; lime, paper and concrete carry the rest.
+// Machate Raho. Use brick for readable text, terracotta and ochre for architectural details.
 export const tokens = `:root{color-scheme:light;
---brick:#8e3e30;--brick-deep:#6b2b21;--brick-fired:#b4583f;--brick-wash:#f3e4dc;--on-brick:#fff;
---lime:#f4efe6;--paper:#fffcf6;--tile:#fffcf6;--tint:#f3ebe0;--concrete:#b8b2a7;--line:#e6ded2;
---ink:#211e1b;--muted:#5f5a52;--night:#1c1816;--ochre:#c08a3e;--on-photo:#fffcf6;
+--terracotta:#c4573a;--indigo:#0e2f45;--navy:#1f4e6e;--olive:#4f5e3a;--ochre:#c98a3e;--ivory:#faf5e9;
+--class-rule:linear-gradient(90deg,var(--terracotta) 0 31%,var(--ochre) 31% 49%,var(--olive) 49% 65%,var(--navy) 65%);
+--brick:#8b3f2f;--brick-deep:#692e21;--brick-fired:var(--terracotta);--brick-wash:#f4e2d7;--on-brick:#fff;
+--lime:var(--ivory);--paper:#fffcf6;--tile:var(--paper);--tint:#efe2cc;--concrete:#bdab8f;--line:#e4d8c4;
+--ink:var(--indigo);--muted:#53616a;--night:#082133;--on-photo:#fffcf6;--sage:var(--olive);
 --serif:'Source Serif 4','Source Serif 4 Fallback',Georgia,serif;--sans:'Source Sans 3','Source Sans 3 Fallback',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;
---r:4px;--r-sm:2px}
-/* LKP at night: the default. Every text pair here is at least 4.5:1 (brick on wash 5.7, muted on card 7.0). */
+--r:9px;--r-sm:5px}
 :root[data-theme=dark]{color-scheme:dark;
---brick:#e39079;--brick-deep:#f2b6a2;--brick-fired:#c96a50;--brick-wash:#3b2722;--on-brick:#1c1816;
---lime:#1c1816;--paper:#26211e;--tile:#26211e;--tint:#322a25;--concrete:#5a5048;--line:#3a322c;
---ink:#f3ece2;--muted:#b4aa9e;--night:#141110;--ochre:#c9993f}`;
+--brick:#ffa589;--brick-deep:#ffccb7;--brick-fired:#e88462;--brick-wash:#462e2c;--on-brick:#102434;
+--lime:#091f2f;--paper:#102d41;--tile:var(--paper);--tint:#19394f;--concrete:#547388;--line:#2b4b61;
+--ink:#faf5e9;--muted:#bdcdd5;--night:#071b2a;--ochre:#e4c08a;--sage:#bdcda9}`;
+
+export const reunionBrandCSS = `
+.reunion-art{display:block;position:relative;aspect-ratio:560/342;width:100%;max-width:560px;margin-inline:auto;isolation:isolate}
+.reunion-art svg,.reunion-art img{display:block;position:absolute;inset:0;width:100%;height:100%}
+.reunion-art img{inset:23% auto auto 25%;width:50%;height:auto;aspect-ratio:390/263;object-fit:contain;clip-path:polygon(0 0,100% 0,100% 78%,91% 82%,91% 100%,9% 100%,9% 83%,0 80%)}
+:root[data-theme] .reunion-art img{border:0;border-radius:0;background:transparent;padding:0}
+.masthead,.member-site .bar,.site-footer{border-image:var(--class-rule) 1}
+`;
 
 export const theme = `
 /* Shared album previews for Home, Memories and profile memory cards. */
@@ -228,6 +237,9 @@ nav{margin:0;gap:3px;align-items:center}nav a{font-size:.86rem;padding:.48rem .6
 .reunion-cover{padding:clamp(1.5rem,5vw,3.8rem);border-radius:1rem;color:#fff7ed;
   background:linear-gradient(100deg,#24150ee8,#26160da0),url('/campus/arches.webp') center 53%/cover,#492c24}
 .reunion-cover .reunion-title{margin:.3em 0 .2em}
+.reunion-jumps{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+.reunion-jumps>a{display:inline-flex;align-items:center;min-height:44px;padding:.5rem 1rem;border:1px solid #efe2cc;border-radius:var(--r-sm);font:650 1rem var(--sans);background:#0e2f45;color:#faf5e9}
+.reunion-jumps>a:first-child,.reunion-jumps>a:hover{color:#0e2f45;background:#faf5e9}
 .reunion-cover p:last-child{margin-bottom:0}
 .reunion-confirmation,.reunion-section{padding:clamp(1rem,3vw,2rem);border:1px solid var(--line);border-radius:1rem;margin-top:1rem;background:var(--paper)}
 .reunion-confirmation{background:var(--paper);border-color:var(--line);border-inline-start:4px solid var(--brick);color:var(--ink)}
@@ -528,9 +540,9 @@ time,small{color:var(--muted)}
 .member-site.page-band main>h1{color:var(--on-photo)}
 .member-site{display:flex;flex-direction:column}.member-site>main{flex:1 0 auto;width:100%}
 .page-band main>h1::after{border-color:var(--on-photo);border-bottom-color:#fffcf699}
-.page-people main>h1{background-image:linear-gradient(0deg,#1c1816e6,#1c181633 70%),url('/campus/steps.webp')}
-.page-memories main>h1{background-image:linear-gradient(0deg,#1c1816e6,#1c181640 70%),url('/campus/light.webp');background-position:center 78%}
-.page-gallery main>h1{background-image:linear-gradient(0deg,#1c1816e6,#1c181640 70%),url('/campus/arches.webp')}
+.page-people main>h1{background-image:linear-gradient(0deg,#082133f0,#08213324 70%),url('/campus/steps.webp')}
+.page-memories main>h1{background-image:linear-gradient(0deg,#082133f0,#08213340 70%),url('/campus/light.webp');background-position:center 78%}
+.page-gallery main>h1{background-image:linear-gradient(0deg,#082133f0,#08213340 70%),url('/campus/arches.webp')}
 
 /* Shared bits */
 .nickname{font:italic 500 .95em/1.3 var(--serif);color:var(--brick)}
@@ -638,7 +650,7 @@ time,small{color:var(--muted)}
 .share-memory{border-radius:var(--r-sm);background:var(--brick);color:var(--on-brick)}
 
 /* Reunion */
-.reunion-cover{position:relative;border-radius:var(--r);background:linear-gradient(100deg,#1c1816f0,#1c18168c),url('/campus/arches.webp') center 53%/cover,var(--night)}
+.reunion-cover{position:relative;border-radius:var(--r);background:linear-gradient(100deg,#082133f5,#08213399),url('/campus/arches.webp') center 53%/cover,var(--night)}
 .reunion-cover .class-label,.reunion-cover>p:not(.class-label){font:500 .8rem/1.6 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:#f3e4dc}
 .reunion-cover .seal{position:absolute;right:clamp(14px,4vw,48px);top:50%;transform:translateY(-50%)}
 .reunion-confirmation,.reunion-section{border-radius:var(--r);border-color:var(--line);background:var(--paper)}
@@ -1057,4 +1069,60 @@ label,.profile-facts dt,.profile-entry dt{font-weight:600}
 .profile-save-status{margin:.6rem 0 0;font:500 .95rem/1.5 var(--sans)}
 .profile-save-status.is-saved{color:var(--ink,inherit)}
 .profile-save-status.is-error{color:var(--brick)}
+
+/* The profile directory echoes the four coloured openings on the reunion programme. */
+.directory-grid>:nth-child(4n+1){--frame:var(--terracotta)}
+.directory-grid>:nth-child(4n+2){--frame:var(--ochre)}
+.directory-grid>:nth-child(4n+3){--frame:var(--sage)}
+.directory-grid>:nth-child(4n){--frame:var(--navy)}
+:root[data-theme=dark] .directory-grid>:nth-child(4n){--frame:#6f9eb7}
+.member-site .directory-grid .directory-card{background:transparent;border:0;text-align:center;box-shadow:none}
+.member-site .directory-card>span:first-child{border:3px solid var(--frame,var(--brick-fired));border-bottom:0;padding:4px 4px 0;border-radius:50% 50% 0 0 / 40% 40% 0 0}
+.member-site .directory-card>span:first-child :is(img,.initials){border-radius:50% 50% 0 0 / 40% 40% 0 0}
+.member-site .directory-grid .directory-card div{padding:.7rem .25rem}
+.member-site .directory-card:hover strong{text-decoration:underline;text-underline-offset:3px}
+.member-site :is(.directory-card,.directory-grid) .attend-yes{border-color:currentColor;color:var(--sage)}
+.member-site .reunion-confirmation{border-inline-start-color:var(--sage)}
+.member-site .reunion-section>h2,.member-site .home-memories .section-head h2{color:var(--brick)}
+.member-site .site-footer .footer-emblem{display:block;background:#fef6ed;width:128px;height:auto;aspect-ratio:auto;object-fit:contain;padding:7px 8px;border-radius:var(--r)}
+.site-footer .footer-brand{display:flex;align-items:center;gap:1.25rem}
+.site-footer .footer-brand .reunion-title{font-size:clamp(1.5rem,3vw,2rem)}
+.site-footer .footer-brand p:last-child{color:#c8d7e0;line-height:1.6}
+.site-footer .footer-brand .footer-tagline{display:block;margin:0;padding:0;border:0}
+.alumni-home .campus-hero{display:grid;grid-template-columns:minmax(0,1fr);min-height:0;align-items:center;gap:1rem;isolation:isolate;border-radius:0;margin:0;padding:1.25rem 1rem 1.6rem;text-align:center}
+.alumni-home .campus-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#082133fa,#0e2f4599)}
+:root[data-theme=light] .alumni-home .campus-hero::before{background:linear-gradient(0deg,#faf5e9,#faf5e933)}
+.campus-hero .hero-art{width:min(100%,330px);margin-inline:auto;position:relative}
+.alumni-home .campus-hero .seal-link:focus-visible .seal{outline:3px solid var(--brick-fired);outline-offset:3px}
+.alumni-home .campus-hero .seal{position:absolute;top:0;right:0;bottom:auto;width:64px;height:64px;margin:0;background:#8b3f2f;color:#fff8e9;box-shadow:inset 0 0 0 3px #8b3f2f,inset 0 0 0 4px #e4c08a}
+.alumni-home .campus-hero .seal b{font-size:1.25rem}
+.alumni-home .campus-hero .seal small{font-size:.45rem;max-width:50px}
+.alumni-home .campus-hero .seal-link:hover .seal{background:#692e21}
+.alumni-home .campus-hero .class-label{margin:0 0 .6rem;font:700 clamp(.71rem,1.2vw,.9rem)/1.4 var(--sans);letter-spacing:.12em;color:#e4c08a}
+.alumni-home .campus-hero .reunion-title{justify-content:center;gap:.21em;font:650 clamp(1.6rem,7.6vw,2.6rem)/1.1 var(--serif);letter-spacing:-.026em}
+.alumni-home .campus-hero .hero-lede{margin:.45rem auto .85rem!important;max-width:29em}
+.alumni-home .campus-hero .hero-actions{margin:0 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;max-width:28rem}
+.alumni-home .hero-actions .cta{justify-content:center;text-align:center;white-space:normal;padding:.6rem .5rem;min-height:44px;font-size:.94rem}
+.alumni-home .hero-actions .cta-link{background:none;color:inherit;text-decoration:underline;text-decoration-color:var(--brick-fired);text-underline-offset:5px}
+.alumni-home .hero-actions .cta-link:hover{color:var(--brick)}
+@media(max-width:759px){.alumni-home .hero-actions .cta-link{grid-column:1/-1}}
+@media(min-width:760px){
+ .alumni-home .campus-hero{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:4vw;text-align:left;padding:clamp(2rem,4vw,4rem) max(5vw,calc((100vw - 1320px)/2))}
+ .alumni-home .campus-hero::before{background:linear-gradient(90deg,#082133ec,#0e2f4566)}
+ .reunion-cover{padding-inline-end:clamp(148px,16vw,172px)}
+ .reunion-cover .reunion-title{font-size:clamp(2.25rem,5vw,4rem)}
+ :root[data-theme=light] .alumni-home .campus-hero::before{background:linear-gradient(90deg,#faf5e9,#faf5e922)}
+ .campus-hero .hero-art{width:100%;max-width:560px;order:1}
+ .alumni-home .campus-hero .reunion-title{justify-content:flex-start;font-size:clamp(2rem,4.2vw,4rem)}
+ .alumni-home .campus-hero .hero-lede{margin:.85rem 0 1.25rem!important}
+ .alumni-home .campus-hero .hero-actions{margin:0;grid-template-columns:1fr 1.2fr .85fr}
+}
+@media(min-width:1050px){
+ .alumni-home .campus-hero .seal{width:86px;height:86px}
+ .alumni-home .campus-hero .seal b{font-size:1.65rem}
+ .alumni-home .campus-hero .seal small{font-size:.57rem;max-width:66px}
+}
+@media(max-width:650px){
+ .site-footer .footer-brand{flex-direction:column;align-items:flex-start;gap:.9rem}
+}
 `;
