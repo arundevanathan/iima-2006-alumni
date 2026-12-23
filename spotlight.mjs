@@ -2,21 +2,27 @@ const topics = [
   {id:'fitness',title:'Fit is the new cool',caption:'Ageing in reverse',example:'I organise a Sunday running group and ran my first half marathon last year.'},
   {id:'arts',title:'Celebrating the arts',caption:'Charting their own path',example:'I paint in watercolours and started showing my work at local exhibitions.'},
   {id:'impact',title:'Making a difference',caption:'Giving back in many ways',example:'I mentor first-generation college students through a local nonprofit.'},
-  {id:'passion',title:'Passionate about…',caption:'Passion projects match career zest',example:'I photograph old neighbourhoods and document the stories of the people who live there.'},
-  {id:'other',title:'Other',example:'Tell us what you do in your own words.'}
+  {id:'passion',title:'Passionate about…',caption:'Passion projects match career zest',example:'I photograph old neighbourhoods and document the stories of the people who live there.'}
 ];
 const topicById = new Map(topics.map(topic=>[topic.id,topic]));
 export const topicName = topic=>topicById.get(topic)?.title;
 const limit = 240;
 const base = '/spotlight';
+const reviewPath = '/reunion/review';
 const organizerPath = base+'/admin';
 const csvPath = organizerPath+'/submissions.csv';
+export const spotlightSampleLabel = 'Test spotlight · Organisers only';
+export const spotlightSamples = [
+  {topic:'fitness',name:'Ira Vardekar',line:'My daughter taught me to swim at 45. Now we race each other to the end of the pool every Saturday.'},
+  {topic:'arts',name:'Neel Karmali',line:'I play the tabla at our neighbourhood open mic, where the chai seller keeps better time than I do.'},
+  {topic:'impact',name:'Mira Velankar',line:'I run a Sunday bicycle repair workshop with teens who now fix punctures faster than I can.'},
+  {topic:'passion',name:'Kabir Menavali',line:'I collect handwritten recipes from my aunts, including the ones that measure everything in fistfuls.'}
+].map(sample=>({...sample,href:base+'/sample/'+sample.topic,portrait:'/assets/spotlight-'+sample.topic+'.webp'}));
 const escape = value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const hidden = (name,value)=>`<input type="hidden" name="${name}" value="${escape(value)}">`;
 const formLink = topic=>`${base}?topic=${topic}#spotlight-share`;
 const when = new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
 const feedback = {
-  saved:'Your line is visible to the five organisers.',
   deleted:'Your line was removed.',
   stale:'This line changed after you opened the form. Review the current version and try again.',
   invalid:'Write a short line of up to 240 characters.'
@@ -36,10 +42,12 @@ function portrait(name,url){
   return `<span class="spotlight-face spotlight-initials" aria-hidden="true">${escape(initials)}</span>`;
 }
 
-function spotlightForm(member, photo, entries, topic, result, publishedTopic){
+function spotlightForm(member, photo, entries, topic, result, publishedTopic, live){
   const own=entries.find(row=>row.topic===topic?.id);
   const available=topics.filter(option=>!entries.some(row=>row.topic===option.id));
-  const status=Object.hasOwn(feedback,result)?feedback[result]:'';
+  const status=result==='saved'
+    ? (live?'Your line is visible to batchmates.':'Your line is visible to the five organisers.')
+    : (Object.hasOwn(feedback,result)?feedback[result]:'');
   const previewLink=result==='saved'&&entries.some(row=>row.topic===publishedTopic)
     ? ` <a href="${base}/${member.id}#line-${publishedTopic}">View your spotlight</a>` : '';
   return `<section class="spotlight-share" id="spotlight-share" aria-labelledby="spotlight-share-title">
@@ -47,11 +55,13 @@ function spotlightForm(member, photo, entries, topic, result, publishedTopic){
       <h2 id="spotlight-share-title">${own?'Edit your line':'Share a line'}</h2>
       <div class="spotlight-byline">${portrait(member.name,photo)}<p>Posting as <strong>${escape(member.name)}</strong></p></div>
       <p>Share one line per topic. You can edit or remove it anytime.</p>
-      <p class="spotlight-privacy">Your name, photo and line will be visible only to the five organisers during this trial.</p>
+      <p class="spotlight-privacy">${live?'Your name, photo and line will be visible to batchmates.':
+        'Your name, photo and line will be visible only to the five organisers during this trial. Trial lines will be cleared at launch.'}</p>
     </div>
     <div>
       ${status?`<p class="spotlight-status" role="status">${status}${previewLink}</p>`:''}
       ${own||available.length?`<form action="${base}/submission" method="post" class="spotlight-form">
+        ${hidden('audience',live?'batch':'review')}
         ${hidden('revision',own?.revision)}
         ${own?`${hidden('topic',topic.id)}<p class="spotlight-selected">${topic.title}</p>`:
           `<label for="spotlight-topic">Topic</label>
@@ -65,12 +75,12 @@ function spotlightForm(member, photo, entries, topic, result, publishedTopic){
         <div class="spotlight-actions"><button name="action" value="save">${own?'Save changes':'Publish my line'}</button>
           ${own?`<a href="${base}#spotlight-share">Cancel edit</a>`:''}
         </div>
-      </form>`:'<p>You’ve shared a line in all five topics. Choose one below to make changes.</p>'}
+      </form>`:'<p>You’ve shared a line in all four topics. Choose one below to make changes.</p>'}
     </div>
   </section>`;
 }
 
-function ownSubmissions(member,entries){
+function ownSubmissions(member,entries,live){
   if(!entries.length)return '';
   return `<section class="spotlight-own" aria-labelledby="spotlight-own-title">
     <h2 id="spotlight-own-title">Your lines</h2>
@@ -80,6 +90,7 @@ function ownSubmissions(member,entries){
       <a href="${formLink(topic.id)}" aria-label="Edit your line for ${topic.title}">Edit</a>
         <details><summary aria-label="Withdraw your line for ${topic.title}">Withdraw</summary>
           <form method="post" action="${base}/submission">
+            ${hidden('audience',live?'batch':'review')}
             ${hidden('topic',topic.id)}${hidden('revision',row.revision)}
             <button name="action" value="delete">Confirm withdrawal</button>
           </form>
@@ -89,25 +100,29 @@ function ownSubmissions(member,entries){
   </section>`;
 }
 
-function spotlightGallery(rows){
+function spotlightGallery(rows,preview){
   return `<section class="spotlight-gallery" aria-labelledby="spotlight-gallery-title">
     <h2 id="spotlight-gallery-title">In the spotlight</h2>
     <ul>${rows.map(row=>{
       const topic=topicById.get(row.topic);
-      return `<li><a class="spotlight-entry spotlight-${topic.id}" href="${base}/${row.member}#line-${topic.id}">
+      const href=row.href||`${base}/${row.member}#line-${topic.id}`;
+      return `<li><a class="spotlight-entry spotlight-${topic.id}" href="${href}">
         ${portrait(row.name,row.portrait)}
-        <div><p class="spotlight-entry-topic">${topic.title}</p><h3>${escape(row.line)}</h3><p class="spotlight-entry-name">${escape(row.name)}</p></div>
+        <div>${preview?`<p class="spotlight-test-label">${spotlightSampleLabel}</p>`:''}<p class="spotlight-entry-topic">${topic.title}</p><h3>${escape(row.line)}</h3><p class="spotlight-entry-name">${escape(row.name)}</p></div>
       </a></li>`;
     }).join('')}</ul>
   </section>`;
 }
 
-function classmatePage(rows, member){
+function classmatePage(rows,member,host,live){
   const classmate=rows[0];
   return `<style>${spotlightCSS}</style><div class="spotlight-page spotlight-person">
     <header>
-      <a href="${base}">← Back to Spotlight Us</a>
+      <nav class="spotlight-actions" aria-label="Spotlight navigation">
+        <a href="${base}">← Back to Spotlight Us</a>${host?`<a href="${reviewPath}">Back to organiser review</a>`:''}
+      </nav>
       <div class="spotlight-person-name">${portrait(classmate.name,classmate.portrait)}<h1>${escape(classmate.name)}</h1></div>
+      ${host&&!live?`<p class="spotlight-test-label">${spotlightSampleLabel}</p>`:''}
       <a class="cta spotlight-button" href="/people/${classmate.member}">View profile <span aria-hidden="true">→</span></a>
     </header>
     ${rows.map(row=>{
@@ -121,23 +136,44 @@ function classmatePage(rows, member){
   </div>`;
 }
 
-function spotlightPage({member,photo,entries=[],published=[],topic,result,publishedTopic,unavailable=false}){
+function samplePage(sample){
+  const topic=topicById.get(sample.topic);
+  return `<style>${spotlightCSS}</style><div class="spotlight-page spotlight-person">
+    <header>
+      <nav class="spotlight-actions" aria-label="Spotlight navigation">
+        <a href="${base}">← Back to Spotlight Us</a><a href="${reviewPath}">Back to organiser review</a>
+      </nav>
+      <div class="spotlight-person-name">
+        ${portrait(sample.name,sample.portrait)}
+        <div><p class="spotlight-test-label">${spotlightSampleLabel}</p><h1>${escape(sample.name)}</h1></div>
+      </div>
+    </header>
+    <section class="spotlight-story spotlight-${topic.id}">
+      <h2 class="spotlight-entry-topic">${topic.title}</h2>
+      <p>${escape(sample.line)}</p>
+    </section>
+  </div>`;
+}
+
+function spotlightPage({member,photo,entries=[],published=[],topic,result,publishedTopic,unavailable=false,host=false,live=false}){
+  const preview=host&&!live;
+  const stories=preview?[...published,...spotlightSamples]:published;
   return `<style>${spotlightCSS}</style><div class="spotlight-page">
     <header class="spotlight-hero">
+      ${host?`<p><a href="${reviewPath}">← Back to organiser review</a></p>`:''}
       <p class="spotlight-event"><span>Sun, 27 Dec</span><span>11:45 AM–12:45 PM</span><span>Jaigarh Banquet</span></p>
       <h1>Spotlight Us</h1>
       <p class="spotlight-subtitle">Twenty years of stories. Here’s to the people behind them.</p>
       <p class="spotlight-intro">What do you love doing outside work? Tell us in a line so we can celebrate it at the reunion.</p>
       <a class="cta spotlight-button" href="#spotlight-share">Share your line <span aria-hidden="true">↓</span></a>
     </header>
-    ${published.length?spotlightGallery(published):''}
+    ${stories.length?spotlightGallery(stories,preview):''}
     <nav class="spotlight-topics" aria-label="Spotlight topics">
-      ${topics.filter(option=>option.caption).map(topicCard).join('')}
+      ${topics.map(topicCard).join('')}
     </nav>
-    <p class="spotlight-other">Something else you spend time on? <a href="${formLink('other')}">Share it under Other</a>.</p>
     ${unavailable?`<section class="spotlight-share" id="spotlight-share"><div><h2>Share a line</h2><p role="status">Spotlight submissions are temporarily unavailable. Please check back soon.</p></div></section>`:
-      spotlightForm(member,photo,entries,topic,result,publishedTopic)+ownSubmissions(member,entries)}
-    ${member.role==='admin'?`<p class="spotlight-organizer-link"><a href="${organizerPath}">Review submissions</a></p>`:''}
+      spotlightForm(member,photo,entries,topic,result,publishedTopic,live)+ownSubmissions(member,entries,live)}
+    ${host&&member.role==='admin'?`<p class="spotlight-organizer-link"><a href="${organizerPath}">Review submissions</a></p>`:''}
   </div>`;
 }
 
@@ -177,30 +213,35 @@ function submissionCSV(rows){
   return '\uFEFF'+data.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
 }
 
-export async function spotlightRoute({req,u,member,one,all,show,redirect,missing,spotlightPeople,spotlightPortrait}){
+export async function spotlightRoute({req,u,member,one,all,show,redirect,missing,spotlightPeople,spotlightPortrait,host=false,live=false}){
   if(!member?.id)return missing();
   const path=u.pathname, me=member.id;
   const readOwn=()=>all('SELECT topic,line,revision FROM spotlight_submissions WHERE member=?',me);
   const review=()=>all(`SELECT s.member,s.topic,s.line,s.updated,r.name
     FROM spotlight_submissions s JOIN roster r ON r.id=s.member
     ORDER BY r.name COLLATE NOCASE,s.member`);
+  const supportedRows=rows=>rows.filter(row=>topicById.has(row.topic));
   try{
     if(req.method==='GET'&&path===base){
       const [entries,published,photo]=await Promise.all([readOwn(),spotlightPeople(),spotlightPortrait()]);
-      return await show('Spotlight Us',spotlightPage({member,photo,entries,published,
+      return await show('Spotlight Us',spotlightPage({member,photo,entries:supportedRows(entries),published:supportedRows(published),host,live,
         topic:topicById.get(u.searchParams.get('topic')),result:u.searchParams.get('result'),
         publishedTopic:u.searchParams.get('published')}));
+    }
+    if(req.method==='GET'&&path.startsWith(base+'/sample/')){
+      const sample=host&&!live&&spotlightSamples.find(entry=>entry.href===path);
+      return sample?await show(sample.name+' | Spotlight Us',samplePage(sample)):missing();
     }
     const profile=/^\/spotlight\/([1-9][0-9]*)$/.exec(path);
     if(req.method==='GET'&&profile){
       const id=Number(profile[1]);
       if(!Number.isSafeInteger(id))return missing();
-      const rows=await spotlightPeople(id);
-      return rows.length?await show(rows[0].name+' | Spotlight Us',classmatePage(rows,member)):missing();
+      const rows=supportedRows(await spotlightPeople(id));
+      return rows.length?await show(rows[0].name+' | Spotlight Us',classmatePage(rows,member,host,live)):missing();
     }
     if(req.method==='GET'&&(path===organizerPath||path===csvPath)){
-      if(member.role!=='admin')return missing();
-      const rows=await review();
+      if(!host||member.role!=='admin')return missing();
+      const rows=supportedRows(await review());
       if(path===organizerPath)return await show('Spotlight Us submissions',adminPage(rows));
       return new Response(submissionCSV(rows),{headers:{
         'Content-Type':'text/csv; charset=utf-8',
@@ -213,6 +254,9 @@ export async function spotlightRoute({req,u,member,one,all,show,redirect,missing
     let data;
     try{data=await req.formData();}catch{return invalidForm();}
     const topic=data.get('topic'), revision=data.get('revision'), action=data.get('action');
+    const audience=data.get('audience');
+    if(live?audience!=='batch':audience!==null&&audience!=='review')
+      return new Response('The Spotlight Us audience has changed. Open Spotlight Us to get the current form.',{status:409});
     if(!topicById.has(topic)||typeof revision!=='string'||(revision&&!/^[a-f0-9-]{36}$/.test(revision)))return invalidForm();
     const back=(result,select=topic)=>redirect(`${base}?result=${result}${select?'&topic='+select:''}#spotlight-share`);
     if(action==='delete'&&revision){
@@ -227,12 +271,13 @@ export async function spotlightRoute({req,u,member,one,all,show,redirect,missing
     const saved=revision
       ? await one(`UPDATE spotlight_submissions SET line=?,updated=?,revision=?
         WHERE member=? AND topic=? AND revision=? RETURNING member`,line,updated,next,me,topic,revision)
-      : await one(`INSERT INTO spotlight_submissions(member,topic,line,updated,revision) VALUES (?,?,?,?,?)
-        ON CONFLICT(member,topic) DO NOTHING RETURNING member`,me,topic,line,updated,next);
+      : await one(`INSERT INTO spotlight_submissions(member,topic,line,updated,revision)
+        SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM reunion_launch WHERE section='spotlight')=?
+        ON CONFLICT(member,topic) DO NOTHING RETURNING member`,me,topic,line,updated,next,+live);
     return saved?redirect(`${base}?result=saved&published=${topic}#spotlight-share`):back('stale');
   }catch(error){
     if(!/no such table:\s+(?:main\.)?spotlight_submissions\b/i.test(error?.message??''))throw error;
-    if(req.method==='GET'&&path===base)return show('Spotlight Us',spotlightPage({member,unavailable:true}));
+    if(req.method==='GET'&&path===base)return show('Spotlight Us',spotlightPage({member,unavailable:true,host,live}));
     return new Response('Spotlight submissions are temporarily unavailable. Please check back soon.',{status:503});
   }
 }
@@ -263,7 +308,6 @@ const spotlightCSS = `
 .spotlight-arts{--topic-ink:var(--sp-arts);--topic-rule:#c98a3e}
 .spotlight-impact{--topic-ink:var(--sp-impact);--topic-rule:#7a8f6b}
 .spotlight-passion{--topic-ink:var(--sp-passion);--topic-rule:#49778f}
-.spotlight-other{--topic-rule:#a16d51}
 .spotlight-page .spotlight-topic{display:flex;flex-direction:column;gap:.25rem;align-items:center;text-align:center;
   min-width:0;padding:0;border-radius:50% 50% 4px 4px / 24% 24% 4px 4px;color:var(--topic-ink);text-decoration:none}
 .spotlight-page .spotlight-topic:hover{background:transparent}
@@ -273,7 +317,6 @@ const spotlightCSS = `
 .spotlight-topic-name{margin-top:.37rem;font:650 clamp(.95rem,2.3vw,1.42rem)/1.17 var(--serif)}
 .spotlight-topic:hover .spotlight-topic-name,.spotlight-topic:focus-visible .spotlight-topic-name{text-decoration:underline;text-underline-offset:.18em}
 .spotlight-topic-caption{color:var(--sp-muted);font:italic 500 clamp(.84rem,1.7vw,1.07rem)/1.2 var(--serif)}
-p.spotlight-other{margin:1.5rem 0 0;text-align:center}
 .spotlight-gallery{margin:0 0 clamp(1.75rem,4vw,2.8rem)}
 .spotlight-gallery ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:.75rem;
   list-style:none;margin:0;padding:0}
@@ -285,6 +328,7 @@ p.spotlight-other{margin:1.5rem 0 0;text-align:center}
 .spotlight-entry h3{margin:.22rem 0;font:600 clamp(1.07rem,2.2vw,1.27rem)/1.23 var(--serif);overflow-wrap:anywhere}
 .spotlight-entry-name,.spotlight-entry-topic{margin:0;color:var(--sp-muted);font-size:.88rem;overflow-wrap:anywhere}
 .spotlight-entry-topic{color:var(--topic-ink,var(--sp-ink));font-weight:700}
+.spotlight-test-label{margin:0 0 .3rem;color:var(--sp-brick);font:700 .75rem/1.3 var(--sans)}
 .spotlight-face{display:block;flex:none;width:3.75rem;height:3.75rem;aspect-ratio:1;object-fit:cover;
   object-position:center 32%;border-radius:50%;border:1px solid var(--sp-line);background:var(--sp-paper)}
 .spotlight-initials{display:grid;place-items:center;color:var(--sp-brick);font:650 1.1rem var(--serif)}

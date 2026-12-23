@@ -1,29 +1,51 @@
-export const potyClient=String.raw`
+import {demoSource} from './poty-demo.mjs';
+// Wrangler may emit __name calls inside the two serialised functions.
+const client=preview=>String.raw`
 (()=>{
   const root=document.querySelector('.py');
-  const screen=root.querySelector('[data-screen]');
-  const note=root.querySelector('.py-update');
-  let dirty=false, stopped=false, timer;
-  root.querySelector('[data-award]')?.addEventListener('change',event=>location.assign(event.target.value));
-  const arch=root.querySelector('.py-arches [aria-current]');
-  if(arch){
-    const row=arch.parentElement;
-    row.scrollLeft+=arch.getBoundingClientRect().left-row.getBoundingClientRect().left-(row.clientWidth-arch.clientWidth)/2;
+  ${preview?'const __name = fn => fn; const demo='+demoSource+';':'const demo=null;'}
+  function refresh(){
+    root.innerHTML=demo.html();
+    bind();
+    (root.querySelector('#poty,.py-stage')||root).scrollIntoView({block:'start'});
   }
-  for(const picker of root.querySelectorAll('.py-picker')){
-    const search=picker.querySelector('input');
-    const select=picker.querySelector('select');
-    const [prompt,...people]=select.options;
-    search.parentElement.hidden=false;
-    picker.querySelector('span').hidden=true;
-    search.addEventListener('input',()=>{
-      const term=search.value.trim().toLowerCase();
-      const matches=people.filter(p=>p.text.toLowerCase().includes(term));
-      prompt.text=matches.length?'Choose a classmate ('+matches.length+')':'No matches. Try another name.';
-      select.replaceChildren(prompt,...matches);
-      select.value='';
+  function bind(){
+    root.querySelector('[data-award]')?.addEventListener('change',event=>{
+      if(!demo)return location.assign(event.target.value);
+      demo.navigate(new URL(event.target.value,location.href));
+      refresh();
     });
+    const arch=root.querySelector('.py-arches [aria-current]');
+    if(arch){
+      const row=arch.parentElement;
+      row.scrollLeft+=arch.getBoundingClientRect().left-row.getBoundingClientRect().left-(row.clientWidth-arch.clientWidth)/2;
+    }
+    for(const picker of root.querySelectorAll('.py-picker')){
+      const search=picker.querySelector('input');
+      const select=picker.querySelector('select');
+      const [prompt,...people]=select.options;
+      search.parentElement.hidden=false;
+      picker.querySelector('span').hidden=true;
+      search.addEventListener('input',()=>{
+        const term=search.value.trim().toLowerCase();
+        const matches=people.filter(p=>p.text.toLowerCase().includes(term));
+        prompt.text=matches.length?'Choose a classmate ('+matches.length+')':'No matches. Try another name.';
+        select.replaceChildren(prompt,...matches);
+        select.value='';
+      });
+    }
+    const screen=root.querySelector('[data-screen]');
+    if(screen){
+      if(!document.fullscreenEnabled) screen.hidden=true;
+      else screen.addEventListener('click',()=>document.fullscreenElement?document.exitFullscreen():(demo?screen.closest('.py-stage'):document.documentElement).requestFullscreen());
+    }
   }
+  bind();
+  document.addEventListener('fullscreenchange',()=>{
+    const button=root.querySelector('[data-screen]');
+    if(button)button.textContent=document.fullscreenElement?'Exit full screen':'Full screen';
+  });
+  let dirty=false, stopped=false, timer;
   root.addEventListener('input',()=>{dirty=true});
   root.addEventListener('submit',event=>{
     const form=event.target;
@@ -35,15 +57,25 @@ export const potyClient=String.raw`
     if(pick && form.querySelectorAll('[name=pick]:checked').length<2){
       event.preventDefault(); pick.focus(); alert('Choose at least two finalists.'); return;
     }
-    if(form.dataset.confirm && !confirm(form.dataset.confirm)) event.preventDefault();
-  });
-  if(screen){
-    if(!document.fullscreenEnabled) screen.hidden=true;
-    else {
-      screen.addEventListener('click',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen());
-      document.addEventListener('fullscreenchange',()=>screen.textContent=document.fullscreenElement?'Exit full screen':'Full screen');
+    if(form.dataset.confirm && !confirm(form.dataset.confirm)){event.preventDefault();return;}
+    if(demo){
+      event.preventDefault();
+      demo.submit(new FormData(form));
+      refresh();
     }
-  }
+  });
+  ${preview?String.raw`
+    root.addEventListener('click',event=>{
+      const link=event.target.closest('a[href^="/poty/demo?view="]');
+      if(!link)return;
+      event.preventDefault();
+      if(document.fullscreenElement)document.exitFullscreen();
+      demo.navigate(new URL(link.href));
+      refresh();
+    });
+`:String.raw`
+  const screen=root.querySelector('[data-screen]');
+  const note=root.querySelector('.py-update');
   async function read(url){
     const r=await fetch(url,{cache:'no-store'});
     if(!r.ok||r.redirected) throw Error();
@@ -88,5 +120,8 @@ export const potyClient=String.raw`
   }
   timer=setTimeout(loop,5000);
   window.addEventListener('pageshow',e=>{if(e.persisted){clearTimeout(timer);loop()}});
+`}
 })();
 `;
+export const potyClient=client(false);
+export const potyDemoClient=client(true);

@@ -83,7 +83,8 @@ function eventTime(start, end) {
 
 export function renderAgenda(escape, { canVolunteer = false, events = false } = {}) {
   const event = ([start, end, title, tagline, venue, audience]) => {
-    const href = events && (title === 'Spotlight Us' ? '/spotlight' : title.startsWith('POTY Awards') ? '/poty' : '');
+    const href = title === 'Spotlight Us' && (events===true||events?.spotlight) ? '/spotlight'
+      : title.startsWith('POTY Awards') && (events===true||events?.poty) ? '/poty' : '';
     const name = href ? `<a href="${href}">${escape(title)}</a>` : escape(title);
     const volunteer = canVolunteer && title === 'T-Nite Section Wars'
       ? '<a class="agenda-volunteer" href="/tnite#tn-volunteer">Volunteer for T-NITE</a>'

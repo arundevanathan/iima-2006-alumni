@@ -1,6 +1,8 @@
+import {eventAccess,reviewRoute,launchShare} from './reunion-review.mjs';
+import {potyDemo} from './poty-demo.mjs';
 import {potyModel,potyAction,potyStamp} from './poty.mjs';
 import {potyPage,potyBanner} from './poty-view.mjs';
-import {potyClient} from './poty-client.mjs';
+import {potyClient,potyDemoClient} from './poty-client.mjs';
 import {spotlightRoute,topicName} from './spotlight.mjs';
 import {spotlightBanner} from './spotlight-banner.mjs';
 import {fundraisingListed,fundraisingRoute,fundraisingTeaser} from './fundraising.mjs';
@@ -274,13 +276,8 @@ async function route(req, env, record, setViewer, ctx) {
       AND EXISTS(SELECT 1 FROM literary_reviewers WHERE member=?)
       AND EXISTS(SELECT 1 FROM literary_review_articles ra WHERE ra.slug=a.slug))))`;
   const tnRoute=path==='/tnite'||path==='/tnite/organizer'||path==='/tnite/organizer/leaders'||path==='/tnite/volunteer'||path==='/tnite/support'||path==='/tnite/volunteers'||path==='/tnite/studio'||path==='/tnite/preview'||path==='/admin/reunion-performances'||path==='/reunion/performances';
-  let tniteState,featureNav,eventAccess;
-  // Neither site admin rights nor a link grant access to the pilot.
-  const events=()=>eventAccess ||= one('SELECT host FROM reunion_event_access WHERE member=?',member.id)
-    .catch(error=>{
-      if(/no such table:\s+(?:main\.)?reunion_event_access\b/i.test(error.message))return null;
-      throw error;
-    });
+  let tniteState,featureNav,eventState;
+  const events=()=>eventState ||= eventAccess(one,member.id);
   const loadTniteState=()=>tniteState ||= one(`SELECT ${tnRoute?'live,draft,revision':'live'},
     EXISTS(SELECT 1 FROM tnite_reviewers) AS review_only,
     EXISTS(SELECT 1 FROM tnite_reviewers r JOIN tnite_editors e ON e.member=r.member WHERE r.member=?) AS can_review
@@ -292,7 +289,7 @@ async function route(req, env, record, setViewer, ctx) {
     loadTniteState(),events()
   ]).then(([literary,state,eventRole])=>{
     const live=publishedTnite(state);
-    return {events:!!eventRole,lsd:!!literary,tnite:!!(state?.can_review||(live&&live.listed!==false)),
+    return {events:eventRole,lsd:!!literary,tnite:!!(state?.can_review||(live&&live.listed!==false)),
       tniteHome:!!(state?.can_review||(live&&live.homeBanner!==false)),
       fundraising:fundraisingListed,galaxy:galaxyVisible()};
   });
@@ -309,6 +306,11 @@ async function route(req, env, record, setViewer, ctx) {
     // Share only fixed, approved landing-page copy, not any member or pilot data.
     if(env.PREVIEW_LABEL)return undefined;
     const landing=String(target||'').split(/[?#]/,1)[0];
+    if(landing==='/spotlight'||landing==='/poty'){
+      const key=landing.slice(1);
+      const live=member?(await events())[key+'Live']:await one('SELECT 1 FROM reunion_launch WHERE section=?',key).catch(()=>null);
+      return live?launchShare(key):undefined;
+    }
     if(landing==='/tnite')return {title:'T-NITE Wars',description:'Four sections. One stage. Twenty years later, the rivalry is back.',
       url:'https://iima-class-of-2006.in/tnite'};
     if(landing==='/fundraising')return {title:'Giving Back Together | IIMA Class of 2006',
@@ -460,17 +462,30 @@ async function route(req, env, record, setViewer, ctx) {
   }
   if(isMemorial(member.name)) return new Response('This is a memorial profile.',{status:403});
   if(!post && path==='/reunion/agenda.pdf') return eventAsset(env,'agenda-v2.pdf');
+  if(path==='/reunion/review'||path==='/reunion/review/launch'){
+    const access=await events();
+    if(!access.host)return missing();
+    return reviewRoute({req,u,access,one,me,missing,redirect,show:(title,html)=>renderPage(title,html,member,{home:true,active:'/reunion/review'})});
+  }
   const potyPath=path==='/poty'||path.startsWith('/poty/');
-  if((potyPath||path==='/spotlight'||path.startsWith('/spotlight/')||path.startsWith('/assets/spotlight-')) && !await events())return missing();
+  const spotPath=path==='/spotlight'||path.startsWith('/spotlight/')||path.startsWith('/assets/spotlight-');
+  if(spotPath&&!(await events()).spotlight)return missing();
   if(potyPath){
-    const host=!!(await events()).host;
+    const {host,poty,potyLive:live}=await events();
+    if(!poty)return missing();
+    if(path==='/poty/demo'||path==='/poty/demo.js'){
+      if(post||!host||live)return missing();
+      if(path==='/poty/demo.js')return new Response(potyDemoClient,{headers:{'Content-Type':'application/javascript; charset=utf-8'}});
+      return renderPage('POTY Awards · Preview',potyDemo(u),member,{home:true,active:'/poty'});
+    }
     if(!post && path==='/poty/client.js')return new Response(potyClient,{headers:{'Content-Type':'application/javascript; charset=utf-8'}});
     if(!post && path==='/poty/state')return json({stamp:await potyStamp(one)});
     if(post&&path==='/poty/action'){
       let f;
       try {f=await req.formData();} catch{return invalid('Invalid form.');}
       const view=f.get('view')==='host'&&host?'host':'play';
-      const result=await potyAction({one,all,run,me,host,view},f);
+      if((f.get('audience')||'review')!==(live?'batch':'review'))return redirect('/poty?notice=Refresh+before+submitting+to+the+batch');
+      const result=await potyAction({one,all,run,me,host,view,live},f);
       const args=new URLSearchParams({notice:result.notice});
       if(result.id)args.set('id',result.id);
       return redirect((view==='host'?'/poty/host':'/poty')+'?'+args+'#poty');
@@ -478,7 +493,7 @@ async function route(req, env, record, setViewer, ctx) {
     const view=path==='/poty'?'play':path==='/poty/host'?'host':path==='/poty/stage'?'stage':null;
     if(post||!view||(!host&&view!=='play'))return missing();
     const model=await potyModel({one,all,me,host,view,focus:Number(u.searchParams.get('id')),notice:(u.searchParams.get('notice')||'').slice(0,180)});
-    return renderPage('POTY Awards',potyPage(model),member,{home:true,active:'/poty'});
+    return renderPage('POTY Awards',potyPage({...model,live}),member,{home:true,active:'/poty'});
   }
   if(!post && /^\/assets\/spotlight-(fitness|arts|impact|passion)\.webp$/.test(path))
     return eventAsset(env,path.slice('/assets/'.length));
@@ -488,7 +503,7 @@ async function route(req, env, record, setViewer, ctx) {
     const rows=await all(`WITH published AS (
       SELECT a.*,row_number() OVER (PARTITION BY a.member ORDER BY a.updated DESC,a.topic) AS position
       FROM spotlight_submissions a JOIN members m ON m.id=a.member AND m.suspended=0
-      WHERE (?=0 OR m.invited=1 OR m.role='admin') AND (? IS NULL OR a.member=?)
+      WHERE a.topic IN ('fitness','arts','impact','passion') AND (?=0 OR m.invited=1 OR m.role='admin') AND (? IS NULL OR a.member=?)
     ), selected AS (
       SELECT * FROM published WHERE (?=0 OR position=1) ORDER BY updated DESC,member,topic LIMIT ?
     )
@@ -498,7 +513,7 @@ async function route(req, env, record, setViewer, ctx) {
     return rows.map(row=>({...row,portrait:spotlightURL(row.portrait)}));
   };
   if(path==='/spotlight'||path.startsWith('/spotlight/'))
-    return spotlightRoute({req,u,member,one,all,redirect,missing,spotlightPeople,
+    return spotlightRoute({req,u,member,one,all,redirect,missing,spotlightPeople,host:(await events()).host,live:(await events()).spotlightLive,
       spotlightPortrait:async()=>{await loadChrome();return spotlightURL(member.portrait);},
       show:(title,body)=>renderPage(title,body,member,{home:true,active:'/spotlight'})});
   if(path==='/fundraising'||path.startsWith('/fundraising/'))
@@ -1161,12 +1176,12 @@ async function route(req, env, record, setViewer, ctx) {
   if (path==='/') {
     const [{rows,next},meet,unlock,fresh,features,spotlights] = await Promise.all([
       feed(9),meetSummary(),whatsappCompletion(),freshProfiles(),loadFeatureNav(),
-      events().then(role=>role?spotlightPeople(null,true):null).catch(error=>{
+      events().then(role=>role.spotlight?spotlightPeople(null,true):null).catch(error=>{
         if(/no such table:\s+(?:main\.)?spotlight_submissions\b/i.test(error?.message??''))return null;
         throw error;
       })
     ]);
-    return renderPage('Kal • Aaj • Aur Kal',page.home(rows,next,id(),me,meet,unlock,fresh,await faceNudge(env,me),!!await one("SELECT id FROM roster WHERE lower(trim(name))='sachin kumar suman'"),features.tniteHome?teaser():'',features.lsd?literaryTeaser():'',features.fundraising?fundraisingTeaser():'',galaxyHomeCard(await mySlice()),(spotlights?spotlightBanner(spotlights,topicName,escape):'')+(features.events?potyBanner():'')),member,{home:true,active:'/'});
+    return renderPage('Kal • Aaj • Aur Kal',page.home(rows,next,id(),me,meet,unlock,fresh,await faceNudge(env,me),!!await one("SELECT id FROM roster WHERE lower(trim(name))='sachin kumar suman'"),features.tniteHome?teaser():'',features.lsd?literaryTeaser():'',features.fundraising?fundraisingTeaser():'',galaxyHomeCard(await mySlice()),(spotlights?spotlightBanner(spotlights,topicName,escape,features.events.host&&!features.events.spotlightLive,features.events.spotlightLive):'')+(features.events.poty?potyBanner():'')),member,{home:true,active:'/'});
   }
   if (tnEnabled && path==='/admin/reunion-performances' && !post) {
     const lead=await leadSection();
@@ -1306,7 +1321,7 @@ async function route(req, env, record, setViewer, ctx) {
     const tracker = await one("SELECT * FROM reunion_tracker WHERE member=? AND status='attending'",me);
     const saved = await one('SELECT details FROM reunion_logistics WHERE member=?',me);
     const tniteListed=tnEnabled&&live.listed!==false;
-    return renderPage('December reunion',page.reunion(member,tracker,saved && parse(saved.details),directory,u.searchParams.get('saved')==='1',tniteListed&&(await editor()||!!await leadSection()),tniteListed,!!live?.signup,!!await events()),member,{home:true});
+    return renderPage('December reunion',page.reunion(member,tracker,saved && parse(saved.details),directory,u.searchParams.get('saved')==='1',tniteListed&&(await editor()||!!await leadSection()),tniteListed,!!live?.signup,await events()),member,{home:true});
   }
   const person = path.match(/^\/people\/(\d+)$/);
   if (person) {
@@ -2004,7 +2019,7 @@ async function route(req, env, record, setViewer, ctx) {
     ]);
     return show('Admin View',page.adminSummary(coverage,attendees.map(({details,...row})=>({
       ...row,saved:!!details,missing:missingReunionDetails(reunionValues(row,parse(details)))
-    })),!!await events()));
+    })),(await events()).host));
   }
   if (path==='/admin/galaxy.csv' && !post && admin) {
     const kind=u.searchParams.get('kind');
