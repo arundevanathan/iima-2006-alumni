@@ -188,3 +188,61 @@ test('the host can manage drafts and bulk open only nomination awards', async ()
   await act(host, live.id, 'archive', {}, rejected);
   await act(host, 0, 'openAll', {}, { ...rejected, version: 0 });
 });
+
+test('a host can preload a private slate, launch without losing it and start one timed round',async()=>{
+  const {host,second,stage,sqlite}=setup();
+  await act(second,1,'prepare',{first:1},{ok:false,version:1});
+  await act(host,1,'prepare',{first:1});
+  await act(host,1,'prepare',{first:1},rejected);
+  await act(host,1,'start',{},rejected);
+  await act(host,1,'prepare',{first:9},rejected);
+  await act(host,1,'prepare',{first:2});
+  await act(host,1,'edit',{group:'Batch Jodis',kind:'pair',title:'Changed'},rejected);
+  await act(host,1,'unprepare',{key:'2'});
+  assert.deepEqual((await award(host,1)).prepared.map(p=>p.key),['1']);
+  await act(host,1,'prepare',{first:2});
+  await act(host,5,'prepare',{first:2,second:1});
+  await act(host,5,'prepare',{first:1,second:2},rejected);
+  await act(host,5,'prepare',{first:2,second:2},rejected);
+  assert.deepEqual((await award(host,5)).prepared.map(p=>p.key),['1:2']);
+  await act(host,0,'openAll',{},{version:0});
+  assert.equal((await award(host,1)).phase,'draft');
+  assert.equal((await potyModel(second)).awards.some(a=>a.id===1),false);
+  await act(host,1,'start');
+  await act(second,1,'vote',{key:2});
+  sqlite.exec("INSERT INTO reunion_launch VALUES('poty',1,10,1)");
+  host.live=true;
+  assert.equal((await award(host,1)).phase,'draft');
+  assert.equal((await award(host,2)).phase,'nominations');
+  assert.equal((await award(host,1)).prepared.length,2);
+  await act(host,1,'start');
+  const poll=await award(second,1);
+  assert.equal(poll.total,0);
+  assert.ok(poll.remaining>55 && poll.remaining<=60);
+  assert.deepEqual(poll.prepared,[]);
+  await act(second,1,'vote',{key:1});
+  sqlite.exec("UPDATE poty_awards SET updated=updated-61000 WHERE id=1");
+  // Even without a poller, a ballot reaching the DB after the deadline is rejected.
+  await act(second,1,'vote',{key:2},{ok:false,version:poll.version});
+  assert.equal(sqlite.prepare('SELECT candidate FROM poty_votes WHERE award=1').get().candidate,'1');
+  const sealed=await award(stage,1);
+  assert.equal(sealed.phase,'closed');
+  verifyHiddenVotes(sealed);
+  await act(host,1,'restart',{},rejected);
+  await phase(host,1,'revealed');
+  assert.equal((await award(stage,1)).candidates.find(c=>c.winner).key,'1');
+});
+
+test('an expired empty poll can restart, with one active award at a time',async()=>{
+  const {host,sqlite}=setup();
+  for(const id of [1,2])for(const first of [1,2])await act(host,id,'prepare',{first});
+  await act(host,1,'start');
+  await act(host,2,'start',{},rejected);
+  sqlite.exec('UPDATE poty_awards SET updated=updated-61000 WHERE id=1');
+  await phase(host,1,'revealed',{},rejected);
+  await act(host,1,'restart');
+  assert.equal((await award(host,1)).phase,'voting');
+  await phase(host,1,'shortlist');
+  assert.equal((await award(host,1)).phase,'draft');
+  await act(host,2,'start');
+});

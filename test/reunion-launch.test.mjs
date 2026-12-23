@@ -99,7 +99,7 @@ test('POTY can go first with nominations left for later and failed resets roll b
   await submit('poty');
   assert.equal((await call('/spotlight',other)).status,404);
   assert.doesNotMatch(await read('/',other),/href="\/spotlight/);
-  assert.match(await read('/poty',other),/Nominations haven’t opened yet/);
+  assert.match(await read('/poty',other),/Each vote lasts 60 seconds/);
   assert.match(await read('/signin?next=%2Fpoty',null),/og:title" content="POTY Awards/);
   assert.doesNotMatch(await read('/signin?next=%2Fspotlight',null),/og:title" content="Spotlight Us/);
 });

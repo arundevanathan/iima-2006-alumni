@@ -1,6 +1,6 @@
 import {eventAccess,reviewRoute,launchShare} from './reunion-review.mjs';
 import {potyDemo} from './poty-demo.mjs';
-import {potyModel,potyAction,potyStamp} from './poty.mjs';
+import {potyModel,potyAction,potyState} from './poty.mjs';
 import {potyPage,potyBanner} from './poty-view.mjs';
 import {potyClient,potyDemoClient} from './poty-client.mjs';
 import {spotlightRoute,topicName} from './spotlight.mjs';
@@ -479,7 +479,7 @@ async function route(req, env, record, setViewer, ctx) {
       return renderPage('POTY Awards · Preview',potyDemo(u),member,{home:true,active:'/poty'});
     }
     if(!post && path==='/poty/client.js')return new Response(potyClient,{headers:{'Content-Type':'application/javascript; charset=utf-8'}});
-    if(!post && path==='/poty/state')return json({stamp:await potyStamp(one)});
+    if(!post && path==='/poty/state')return json(await potyState(one));
     if(post&&path==='/poty/action'){
       let f;
       try {f=await req.formData();} catch{return invalid('Invalid form.');}

@@ -296,7 +296,7 @@ Design: `docs/superpowers/specs/2026-12-10-who-did-i-hang-with-design.md`.
 
 The programme in `agenda.mjs` is a snapshot of the 26–28 December 2026 itinerary checked against the v2 PDF. Update both the programme and download when timings change. Never publish the tracker or its operational columns.
 
-Apply `migrations/0041_spotlight.sql` then `migrations/0042_reunion_events.sql` then `migrations/0043_reunion_launch.sql` to the target D1 database. Copy these six event files from the isolated preview's R2 prefix `machate-raho-2026/` to the same prefix in the target bucket.
+Apply `migrations/0041_spotlight.sql` then `migrations/0042_reunion_events.sql` then `migrations/0043_reunion_launch.sql` and `migrations/0044_poty_prepared.sql` to the target D1 database. Copy these six event files from the isolated preview's R2 prefix `machate-raho-2026/` to the same prefix in the target bucket.
 
 - `machate-raho.webp` is the public mark used at sign-in.
 - `spotlight-fitness.webp`, `spotlight-arts.webp`, `spotlight-impact.webp` and `spotlight-passion.webp` are the restricted topic illustrations.
@@ -310,12 +310,14 @@ Share `/reunion/review` with the organisers. They use normal sign-in. During rev
 
 The four fictional Spotlight examples and populated POTY previews are rendered without inserting data. Changes on the POTY sample screens stay on the device and disappear on reload. Make lasting award list edits at `/poty/host`. All submissions and votes made in the private trial are disposable.
 
-Use **Reset test data & go live** for one section at a time. Check the trial counts and confirm. For POTY you can open nominations immediately for all active individual and pair awards or keep them as drafts. The first launch commits the reset and audience change together. Spotlight clears trial lines. POTY clears trial nominations, votes, shortlists, locked figures and results, preserving the edited award list and archived items. The section then appears for signed-in classmates and its review card shows the batch link and WhatsApp share option. The other section does not change.
+Use **Reset test data & go live** for one section at a time. Check the trial counts and confirm. POTY defaults to host-prepared ballots. Optionally open nominations immediately for active individual and pair awards without preloaded names. The first launch commits the reset and audience change together. Spotlight clears trial lines. POTY clears trial nominations, votes, shortlists, locked figures and results, preserving the edited award list and archived items. The section then appears for signed-in classmates and its review card shows the batch link and WhatsApp share option. The other section does not change.
 
 Keep the launch rows in `reunion_launch` permanently. Each primary key prevents a second reset of that section. The migration alone does not launch either section.
 
 ### Running POTY Awards
 
-On `/poty/host` edit, add or archive drafts before opening individual awards or all nomination awards. Opening an award never changes site access. The participants at `/poty` nominate one person or one pair per award and can replace or withdraw the nomination until shortlisting. Reasons are for hosts. Select at least two nominees for a live vote. There is only one live vote at a time. People can change their vote until the host closes it. The host can return an empty poll to shortlisting. Close voting, check the result and reveal it separately. Ties share the award.
+For the 60-second format, open `/poty/host` and add nominees to each draft. The shortlist needs at least two distinct people or pairs. Host-prepared names are part of the award setup and survive launch. The fictional data on `/poty/demo` never enters the slate. Ask the batch to sign in and keep `/poty` open. Start each vote from the host page. The server stops accepting votes after 60 seconds. The next status check seals the result. Reveal it on cue or restart an empty poll.
+
+To invite nominations from the batch instead, leave the nominee list empty. On `/poty/host` edit, add or archive drafts before opening individual awards or all nomination awards. Opening an award never changes site access. The participants at `/poty` nominate one person or one pair per award and can replace or withdraw the nomination until shortlisting. Reasons are for hosts. Select at least two nominees for a live vote. There is only one live vote at a time. People can change their vote until the timer expires. The host can return an empty poll to shortlisting. Check the sealed result and reveal it separately. Ties share the award.
 
 Open `/poty/stage` on the projector. The stage follows the current vote and latest result, polling every five seconds. It shows turnout and keeps the tally hidden until reveal. The dorm competitions freeze the current confirmed alumni count or share of each dorm when locked. Counts exclude family guests, unknown dorms and the memorial entry. Record the winning T-Nite section from the judges separately.

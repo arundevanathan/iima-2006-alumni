@@ -49,6 +49,7 @@ function rehearsal(groups,people,title,ballots,render,start) {
     for(const c of a.candidates)c.winner=c.votes===high;
   }
   function poll(a,picks){
+    a.deadline=Date.now()+60000;
     a.candidates=picks;
     a.total=0;
     picks.forEach((c,i)=>{c.votes=ballots[i]||5;a.total+=c.votes;});
@@ -65,6 +66,7 @@ function rehearsal(groups,people,title,ballots,render,start) {
   }
   let awards=[main,
     award(2,0,'Fevicol ka Jod','The person who kept this batch together across time zones and phone upgrades.','nominations'),
+    {...award(3,0,'Most Likely to Go Viral','One voice note away from a million forwards.','draft'),prepared:nominees(false).slice(0,3)},
     award(5,1,'Laila Majnu','The duo whose story deserves its own Hindi movie.','nominations','pair'),
     award(7,2,'Benjamin Button','Somehow looks younger at every reunion.','shortlist'),
     award(11,3,'Creative Ustaad','Turns a blank canvas, a mic or a camera into pure magic.','revealed'),
@@ -76,6 +78,7 @@ function rehearsal(groups,people,title,ballots,render,start) {
   function html(){
     const visible=awards.filter(a=>view==='host'||a.phase!=='draft');
     const active=awards.find(a=>a.phase==='voting');
+    if(active)active.remaining=Math.max(0,Math.ceil((active.deadline-Date.now())/1000));
     const current=view==='stage'?(active||projected):visible.find(a=>a.id===focus)||visible[0];
     const step=steps.find(([key,,v,p])=>p===current?.phase && (view==='stage'?key==='stage':v===view)) ||
       steps.find(([key,,,p])=>key!=='stage'&&p===current?.phase);
@@ -83,7 +86,7 @@ function rehearsal(groups,people,title,ballots,render,start) {
     const body=render({demo:true,host:true,view,focus:current?.id,people,groups,awards:visible,notice});
     const sample=current?.candidates||[];
     const summary={
-      draft:'Review the draft and open nominations',
+      draft:current?.prepared?.length?current.prepared.length+' preloaded · Start a 60-second vote':'Review the draft and preload nominees',
       nominations:view==='host'?sample.reduce((n,c)=>n+c.nominations,0)+' nominations · '+sample.length+' contenders':current?.mine?'Your nomination · '+current.mine.label:'Choose your nominee',
       shortlist:view==='host'?sample.length+' contenders · Choose the finalists':'The hosts are choosing finalists',
       voting:sample.length+' finalists · '+current?.total+' votes cast',
@@ -119,12 +122,23 @@ function rehearsal(groups,people,title,ballots,render,start) {
       return 'Sample draft removed.';
     }
     if(action==='openAll'){
-      const drafts=awards.filter(b=>b.phase==='draft'&&['single','pair'].includes(b.kind));
+      const drafts=awards.filter(b=>b.phase==='draft'&&!b.prepared?.length&&['single','pair'].includes(b.kind));
       for(const b of drafts){b.phase='nominations';b.candidates=nominees(b.kind==='pair');}
       focus=drafts[0].id;
       return 'Nominations opened with sample entries.';
     }
     focus=a.id;
+    if(action==='prepare'){
+      const key=[f.get('first'),f.get('second')].filter(Boolean).sort((x,y)=>x-y).join(':');
+      a.prepared??=[];
+      if(a.prepared.some(c=>c.key===key))return 'Already on this ballot.';
+      a.prepared.push({key,label:label(key)});
+      return 'Sample nominee added.';
+    }
+    if(action==='unprepare'){
+      a.prepared=a.prepared.filter(c=>c.key!==f.get('key'));
+      return 'Sample nominee removed.';
+    }
     if(action==='nominate'||action==='withdraw'){
       if(a.mine){
         const c=a.candidates.find(c=>c.key===a.mine.key);
@@ -149,11 +163,11 @@ function rehearsal(groups,people,title,ballots,render,start) {
       score(a);
       return 'Sample vote saved. Switch to Host to close voting.';
     }
-    const next=f.get('next');
+    const next=action==='start'?'voting':f.get('next');
     if(next==='nominations'&&a.phase==='draft')a.candidates=nominees(a.kind==='pair');
     if(next==='voting'){
       if(awards.some(b=>b.phase==='voting'))return 'Close the other sample vote first.';
-      poll(a,a.candidates.filter(c=>f.getAll('pick').includes(c.key)));
+      poll(a,action==='start'?a.prepared.map(c=>({...c})):a.candidates.filter(c=>f.getAll('pick').includes(c.key)));
     }
     if(a.kind==='section'&&next==='closed'){
       const section=f.get('section');
@@ -164,7 +178,15 @@ function rehearsal(groups,people,title,ballots,render,start) {
     if(['voting','closed','revealed'].includes(next))projected=a;
     return {nominations:'Sample nominations received.',shortlist:'Choose the finalists below.',voting:'Sample votes added. Switch to Participate to cast yours.',closed:'Result sealed. Only the host can preview it.',revealed:'Sample winner announced. Try Projector to see the big screen.'}[next];
   }
-  return {html,navigate,submit(f){notice=change(f);},preset};
+  function expire(){
+    const active=awards.find(a=>a.phase==='voting');
+    if(!active)return false;
+    active.phase='closed';
+    projected=active;
+    notice=view==='host'?'Time’s up. Only the hosts can see the result until the reveal.':'';
+    return true;
+  }
+  return {html,navigate,expire,submit(f){notice=change(f);},preset};
 }
 
 export function potyDemo(u){

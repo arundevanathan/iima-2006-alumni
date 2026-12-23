@@ -4,12 +4,33 @@ const client=preview=>String.raw`
 (()=>{
   const root=document.querySelector('.py');
   ${preview?'const __name = fn => fn; const demo='+demoSource+';':'const demo=null;'}
+  let deadline=0;
+  function clock(ms){
+    deadline=ms>0 ? Date.now()+ms : 0;
+  }
+  function tick(){
+    if(!deadline)return;
+    const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+    for(const counter of root.querySelectorAll('[data-countdown]')){
+      if(counter.textContent!==String(seconds))counter.textContent=seconds;
+    }
+    if(seconds===0){
+      deadline=0;
+      if(demo){if(demo.expire())refresh();}
+      else {
+        const submit=root.querySelector('input[name=action][value=vote]')?.form.querySelector('button[type=submit]');
+        if(submit)submit.disabled=true;
+        if(!polling){clearTimeout(timer);loop();}
+      }
+    }
+  }
   function refresh(){
     root.innerHTML=demo.html();
     bind();
     (root.querySelector('#poty,.py-stage')||root).scrollIntoView({block:'start'});
   }
   function bind(){
+    clock(Number(root.querySelector('[data-countdown]')?.textContent)*1000);
     root.querySelector('[data-award]')?.addEventListener('change',event=>{
       if(!demo)return location.assign(event.target.value);
       demo.navigate(new URL(event.target.value,location.href));
@@ -41,6 +62,7 @@ const client=preview=>String.raw`
     }
   }
   bind();
+  setInterval(tick,200);
   document.addEventListener('fullscreenchange',()=>{
     const button=root.querySelector('[data-screen]');
     if(button)button.textContent=document.fullscreenElement?'Exit full screen':'Full screen';
@@ -60,6 +82,7 @@ const client=preview=>String.raw`
     if(form.dataset.confirm && !confirm(form.dataset.confirm)){event.preventDefault();return;}
     if(demo){
       event.preventDefault();
+      if(deadline && Date.now()>=deadline){tick();return;}
       demo.submit(new FormData(form));
       refresh();
     }
@@ -76,15 +99,21 @@ const client=preview=>String.raw`
 `:String.raw`
   const screen=root.querySelector('[data-screen]');
   const note=root.querySelector('.py-update');
+  if(location.pathname==='/poty'&&!location.hash&&root.querySelector('input[name=action][value=vote]'))
+    root.querySelector('#poty')?.scrollIntoView();
   async function read(url){
     const r=await fetch(url,{cache:'no-store'});
     if(!r.ok||r.redirected) throw Error();
     return r;
   }
+  let polling=false;
   async function poll(){
     if(document.hidden || stopped) return;
     try{
-      const {stamp}=await (await read('/poty/state')).json();
+      const sent=Date.now();
+      const {stamp,remaining,active}=await (await read('/poty/state')).json();
+      const sync=()=>clock(active ? Math.max(1,remaining-(Date.now()-sent)/2) : 0);
+      sync();
       note.hidden=true;
       if(String(stamp)===root.dataset.stamp) return;
       const [round,total]=String(stamp).split('-');
@@ -103,6 +132,12 @@ const client=preview=>String.raw`
         fresh.querySelector('.py-stage-controls').remove();
         screen.closest('.py-stage').replaceChildren(screen.parentElement,...fresh.children);
         root.dataset.stamp=page.querySelector('.py').dataset.stamp;
+        sync();
+      } else if(location.pathname==='/poty'&&active&&!root.querySelector('form:focus-within,details[open]')&&!dirty){
+        // A new round takes a waiting phone straight to the ballot, even from an old award URL.
+        location.replace('/poty?id='+active+'#poty');
+      } else if(root.querySelector('input[name=action][value=vote]')&&!active){
+        location.reload();
       } else if(dirty || root.querySelector('details[open],input:focus,select:focus,textarea:focus')){
         note.innerHTML='New activity. <button type="button">Discard edits &amp; refresh</button>';
         note.querySelector('button').onclick=()=>location.reload();
@@ -115,10 +150,13 @@ const client=preview=>String.raw`
     }
   }
   async function loop(){
-    await poll();
-    timer=setTimeout(loop,5000);
+    if(polling)return;
+    polling=true;
+    try{await poll();}finally{polling=false;}
+    timer=setTimeout(loop,deadline?2200:1600);
   }
-  timer=setTimeout(loop,5000);
+  loop();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearTimeout(timer);loop();}});
   window.addEventListener('pageshow',e=>{if(e.persisted){clearTimeout(timer);loop()}});
 `}
 })();
