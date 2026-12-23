@@ -37,14 +37,11 @@ const CHART = {
   dark: '--c1:#BF614E;--c2:#6386C5;--c3:#B78934;--c4:#299E89;--c5:#7C6DB6;--c6:#C97D4C;--c7:#A05986;--c8:#819A4B;--cother:#6A5F56;' +
     '--s0:#2E2722;--s1:#3D2620;--s2:#5A2E23;--s3:#7A3A2B;--s4:#A04A35;--s5:#C4664C;--s6:#DE9077;--s7:#F0C3B2;',
 };
-const PAGE = {
-  light: '--page:#F4EFE6;--surface:#FFFCF6;--ink:#211E1B;--ink-2:#3F3A35;--muted:#5F5A52;--grid:#E6DED2;--axis:#B8B2A7;--accent:#8E3E30;--soft:#F3E4DC;--on-accent:#FFFCF6;--you:#8E3E30;--them:#D8CFC3;--warm:#AD7B27;color-scheme:light;',
-  dark: '--page:#1C1816;--surface:#26211E;--ink:#F3ECE2;--ink-2:#DCD3C8;--muted:#B4AA9E;--grid:#3A322C;--axis:#5A5048;--accent:#E39079;--soft:#3B2722;--on-accent:#1C1816;--you:#E39079;--them:#5A5048;--warm:#C9993F;color-scheme:dark;',
-};
 const SKIN = `
-:root[data-theme=light]{${PAGE.light}${CHART.light}}
-:root[data-theme=dark]{${PAGE.dark}${CHART.dark}}
-:root{--font-display:var(--serif);--font-serif:var(--serif);--font-body:var(--sans);--font-mono:var(--mono)}
+:root[data-theme=light]{${CHART.light}--ink-2:#28475a;--them:#d9c6a6}
+:root[data-theme=dark]{${CHART.dark}--ink-2:#dbe4ea;--them:#547388}
+:root[data-theme]{--page:var(--lime);--surface:var(--paper);--grid:var(--line);--axis:var(--concrete);--accent:var(--brick);--soft:var(--brick-wash);--on-accent:var(--on-brick);--you:var(--brick);--warm:var(--ochre);
+--font-display:var(--serif);--font-serif:var(--serif);--font-body:var(--sans);--font-mono:var(--mono)}
 html{font-synthesis:none;font-optical-sizing:auto}
 body{font-family:var(--sans);font-size:17px}
 html h1,html h2{font-family:var(--serif)!important;font-weight:700!important;letter-spacing:-.015em!important}
@@ -54,11 +51,11 @@ html .tn .vals,html .mini .big,html .stat .v,html .stat b,html .big{font-family:
 svg text{font-family:var(--sans)}
 html .tn .vals{font-size:clamp(20px,2vw,28px)!important;letter-spacing:-.01em}
 html .tn{min-width:0}
-.card,.stat,.tn,.mini{border-radius:4px!important}
+.card,.stat,.tn,.mini{border-radius:var(--r)!important}
 :root[data-theme=dark] .card,:root[data-theme=dark] .stat,:root[data-theme=dark] .tn,:root[data-theme=dark] .mini{box-shadow:none}
-.cta{border-radius:2px!important;font-family:var(--sans)!important;font-weight:600!important}
+.cta{border-radius:var(--r-sm)!important;font-family:var(--sans)!important;font-weight:600!important}
 /* The site's masthead in place of the kit's own bar */
-.sitebar{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:3px solid var(--accent);backdrop-filter:none}
+.sitebar{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:3px solid var(--accent);border-image:var(--class-rule) 1;backdrop-filter:none}
 .sitebar>div{max-width:1280px;margin:0 auto;padding:8px clamp(14px,4vw,52px);display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap}
 .sitebar .brand{display:flex;align-items:center;gap:.55rem;margin-right:auto;padding:0;color:var(--ink);font:700 1.05rem/1 var(--serif);border-radius:0;background:none}
 .sitebar .brand img{width:32px;height:32px;object-fit:contain}
@@ -66,11 +63,13 @@ html .tn{min-width:0}
 .sitebar a{font:600 .9rem var(--sans);color:var(--ink);padding:.45rem .2rem;border-radius:0;border-bottom:2px solid transparent;background:none}
 .sitebar a[aria-current=page]{color:var(--accent);border-bottom-color:var(--accent);background:none}
 .sitebar a:hover{color:var(--accent)}
+.sitebar :is(a,button):focus-visible,.wa-solo a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .sitebar .theme-switch{margin:0}.sitebar .theme-switch button{margin:0;padding:.3rem .7rem;border-radius:999px;background:transparent;color:var(--ink);border:1px solid var(--axis);font:600 .78rem var(--sans);cursor:pointer}
 :root[data-theme=dark] .theme-switch .to-dark,:root:not([data-theme=dark]) .theme-switch .to-light{display:none}
-:root[data-theme=dark] .sitebar .brand img{background:#fffcf6;border-radius:50%;padding:2px}
+:root[data-theme=dark] .sitebar .brand img{background:var(--ivory);border-radius:50%;padding:2px}
 @media(max-width:620px){.sitebar .brand small,.sitebar .back{display:none}}
 .sitebar a{text-decoration:none}
+.wa-solo .cta:hover{background:var(--brick-deep);color:var(--on-accent)}
 .wa-solo .kicker{margin:0;font:500 .78rem/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 .wa-solo{max-width:760px;margin:0 auto;padding:clamp(48px,12vh,120px) 22px 80px}
 .wa-solo h1{margin:.4rem 0 0;font:700 clamp(2.6rem,7vw,4.6rem)/1.02 var(--serif)!important;color:var(--ink)}

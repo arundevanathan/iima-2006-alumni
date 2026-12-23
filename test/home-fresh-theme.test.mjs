@@ -14,10 +14,10 @@ test('the Freshly completed profiles on Home get a light photo wash when the the
   assert.match(light,/data-theme="light"/);
   assert.match(light,/class="home-classmates home-fresh"/);
   const css=await body(await call(light.match(/href="(\/styles\/site-[a-z0-9]+\.css)"/)[1]));
-  assert.match(css,/:root\[data-theme=light\] \.home-fresh\{[^}]*linear-gradient\(120deg,#f4efe6fa,#f4efe6df\)[^}]*steps\.webp/);
+  assert.match(css,/:root\[data-theme=light\] \.home-fresh\{[^}]*linear-gradient\(120deg,#faf5e9fa,#faf5e9df\)[^}]*steps\.webp/);
   assert.match(css,/:root\[data-theme=light\] \.home-fresh \.section-head h2\{color:var\(--ink\)/);
   assert.match(css,/:root\[data-theme=light\] \.home-fresh \.fresh-browse button\{background:var\(--paper\)/);
-  assert.match(css,/\.home-classmates\{background-image:linear-gradient\(120deg,#1c1816f2,#1c1816c2\)/);
+  assert.match(css,/\.home-classmates\{background-image:linear-gradient\(120deg,#082133f2,#082133c2\)/);
   const toggleBack=await call('/theme',cookie+'; theme=light',{});
   assert.match(toggleBack.headers.get('set-cookie'),/^theme=dark;/);
 });
@@ -36,8 +36,8 @@ test('light mode also lights the shared masthead and Home campus banner without 
   assert.ok(people.includes(url));
   const css=await body(await call(url));
   assert.match(css,/:root\[data-theme=light\] \.bar[^\n]*\.nav-more-panel[^\n]*background-color:var\(--paper\)/);
-  assert.match(css,/:root\[data-theme=light\] \.alumni-home \.campus-hero\{[^}]*linear-gradient\(90deg,#f4efe6ff[^}]*arches\.webp/);
-  assert.match(css,/:root\[data-theme=light\] \.alumni-home \.campus-hero\{[^}]*linear-gradient\(180deg,#f4efe6fa[^}]*arches\.webp/);
+  assert.match(css,/:root\[data-theme=light\] \.alumni-home \.campus-hero\{[^}]*linear-gradient\(90deg,#faf5e9ff[^}]*arches\.webp/);
+  assert.match(css,/:root\[data-theme=light\] \.alumni-home \.campus-hero\{[^}]*linear-gradient\(180deg,#faf5e9fa[^}]*arches\.webp/);
   assert.match(css,/:root\[data-theme=light\] \.alumni-home \.campus-hero \.hero-lede\{color:var\(--ink\)!important/);
-  assert.match(css,/\.alumni-home \.campus-hero\{position:relative;background-image:linear-gradient\(90deg,#1c1816f0/);
+  assert.match(css,/\.alumni-home \.campus-hero\{position:relative;background-image:linear-gradient\(90deg,#082133f0/);
 });

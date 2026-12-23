@@ -1,3 +1,8 @@
+import {potyModel,potyAction,potyStamp} from './poty.mjs';
+import {potyPage,potyBanner} from './poty-view.mjs';
+import {potyClient} from './poty-client.mjs';
+import {spotlightRoute,topicName} from './spotlight.mjs';
+import {spotlightBanner} from './spotlight-banner.mjs';
 import {fundraisingListed,fundraisingRoute,fundraisingTeaser} from './fundraising.mjs';
 import {memorySearchPredicate,memorySearchArgs} from './memory-search.mjs';
 import {serveMemoryVideo} from './memory-video.mjs';
@@ -118,6 +123,11 @@ function photosForTags(links) {
   return photos;
 }
 
+function lightTheme(req,env) {
+  const choice=req.headers.get('Cookie')?.match(/(?:^|;\s*)theme=(light|dark)(?:;|$)/)?.[1];
+  return choice ? choice==='light' : Boolean(env.PREVIEW_LABEL && env.MACHATE_PREVIEW==='1');
+}
+
 export default {
   queue: (batch, env) => handleQueue(batch, env),
   // The galaxy refresh runs even when face tagging fails or is off: manual tags change it too.
@@ -134,11 +144,11 @@ export default {
       };
       let response = await route(request, env, record, member=>{viewer=member;}, ctx);
       if (env.PREVIEW_LABEL && response.headers.get('Content-Type')?.includes('text/html')) {
-        const html=(await response.text()).replace(/<body\b[^>]*>/,tag=>tag+'<div role="note" style="padding:6px 12px;text-align:center;background:#e4c58b;color:#251b14;font:600 12px/1.4 sans-serif">'+escape(env.PREVIEW_LABEL)+'</div>');
+        const html=(await response.text()).replace(/<body\b[^>]*>/,tag=>tag+'<div role="note" style="padding:6px 12px;text-align:center;background:#e4c08a;color:#0e2f45;font:600 12px/1.4 sans-serif">'+escape(env.PREVIEW_LABEL)+'</div>');
         response=new Response(html,{status:response.status,headers:response.headers});
       }
-      // Dark is the default; a visitor who picked light gets the attribute flipped before the page leaves.
-      if (/(?:^|;\s*)theme=light(?:;|$)/.test(request.headers.get('Cookie')||'') && response.headers.get('Content-Type')?.includes('text/html')) {
+      // Show the ivory palette first in the isolated design preview. Respect saved preferences everywhere.
+      if (lightTheme(request,env) && response.headers.get('Content-Type')?.includes('text/html')) {
         const html = (await response.text()).replace('<html lang="en" data-theme="dark"','<html lang="en" data-theme="light"');
         response = new Response(html,{status:response.status,headers:response.headers});
       }
@@ -162,6 +172,18 @@ export default {
   }
 };
 
+// Only the logo is public. The programme and topic photographs stay behind the batch sign-in.
+async function eventAsset(env,name) {
+  const file=await env.MEDIA.get('machate-raho-2026/'+name);
+  if(!file) return missing();
+  const pdf=name==='agenda-v2.pdf';
+  return new Response(file.body,{headers:{
+    'Content-Type':pdf?'application/pdf':'image/webp',
+    'Cache-Control':name==='machate-raho.webp'?'public, max-age=86400':pdf?'private, no-store':'private, max-age=3600',
+    ...(pdf?{'Content-Disposition':'attachment; filename="Machate-Raho-Agenda-26-28-Dec-2026.pdf"'}:{})
+  }});
+}
+
 async function route(req, env, record, setViewer, ctx) {
   const u = new URL(req.url), path = u.pathname, post = req.method === 'POST';
   const db = env.DB;
@@ -183,6 +205,9 @@ async function route(req, env, record, setViewer, ctx) {
   if (post && req.headers.get('Origin') !== u.origin) return new Response('Request denied', {status:403});
   const videoPath=path.match(/^\/media\/video\/([a-z0-9_-]{1,128})$/i);
   if (!post && req.method !== 'GET' && !(req.method==='HEAD'&&videoPath)) return new Response(null,{status:405});
+  if (!post && path==='/assets/machate-raho.webp') {
+    return eventAsset(env,'machate-raho.webp');
+  }
   if (!post && path.startsWith('/campus/')) {
     const asset = path.slice('/campus/'.length);
     if (!Object.hasOwn(campusAssets,asset)) return missing();
@@ -210,7 +235,7 @@ async function route(req, env, record, setViewer, ctx) {
   if (path==='/social.js' && !post) return new Response(page.socialScript,{
     headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'public, max-age=300'}});
   if (path==='/theme' && post) {
-    const light = !/(?:^|;\s*)theme=light(?:;|$)/.test(req.headers.get('Cookie')||'');
+    const light = !lightTheme(req,env);
     let back = '/';
     try { const ref = new URL(req.headers.get('Referer')||'/', u.origin); if (ref.origin===u.origin) back = destination(ref.pathname+ref.search+ref.hash); } catch {}
     return redirect(back,{'Set-Cookie':`theme=${light?'light':'dark'}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`});
@@ -249,7 +274,13 @@ async function route(req, env, record, setViewer, ctx) {
       AND EXISTS(SELECT 1 FROM literary_reviewers WHERE member=?)
       AND EXISTS(SELECT 1 FROM literary_review_articles ra WHERE ra.slug=a.slug))))`;
   const tnRoute=path==='/tnite'||path==='/tnite/organizer'||path==='/tnite/organizer/leaders'||path==='/tnite/volunteer'||path==='/tnite/support'||path==='/tnite/volunteers'||path==='/tnite/studio'||path==='/tnite/preview'||path==='/admin/reunion-performances'||path==='/reunion/performances';
-  let tniteState,featureNav;
+  let tniteState,featureNav,eventAccess;
+  // Neither site admin rights nor a link grant access to the pilot.
+  const events=()=>eventAccess ||= one('SELECT host FROM reunion_event_access WHERE member=?',member.id)
+    .catch(error=>{
+      if(/no such table:\s+(?:main\.)?reunion_event_access\b/i.test(error.message))return null;
+      throw error;
+    });
   const loadTniteState=()=>tniteState ||= one(`SELECT ${tnRoute?'live,draft,revision':'live'},
     EXISTS(SELECT 1 FROM tnite_reviewers) AS review_only,
     EXISTS(SELECT 1 FROM tnite_reviewers r JOIN tnite_editors e ON e.member=r.member WHERE r.member=?) AS can_review
@@ -258,10 +289,10 @@ async function route(req, env, record, setViewer, ctx) {
   // One request-scoped check for navigation and the separately controlled T-NITE Home banner.
   const loadFeatureNav=()=>featureNav ||= Promise.all([
     one(`SELECT 1 AS ready FROM literary_articles a WHERE ${literaryVisible} LIMIT 1`,member.id),
-    loadTniteState()
-  ]).then(([literary,state])=>{
+    loadTniteState(),events()
+  ]).then(([literary,state,eventRole])=>{
     const live=publishedTnite(state);
-    return {lsd:!!literary,tnite:!!(state?.can_review||(live&&live.listed!==false)),
+    return {events:!!eventRole,lsd:!!literary,tnite:!!(state?.can_review||(live&&live.listed!==false)),
       tniteHome:!!(state?.can_review||(live&&live.homeBanner!==false)),
       fundraising:fundraisingListed,galaxy:galaxyVisible()};
   });
@@ -352,6 +383,7 @@ async function route(req, env, record, setViewer, ctx) {
       return redirect(env.TNITE_PREVIEW==='1' && await one('SELECT member FROM tnite_editors WHERE member=?',chosen)?'/tnite/preview#t-nite-wars':'/',{'Set-Cookie':cookie(raw,86400)});
     }
     if(env.TNITE_PREVIEW==='1')return show('T-NITE Wars preview', '<p>Isolated staging. The preview uses fictional households and does not save sign-ups.</p>'+['Open redesigned preview','Attendee · Section A','Section A lead','Section B lead','Section C lead','Section D lead'].map((label,i)=>form('/preview-demo',field('member',String(i+1)),label)).join(''));
+    if(env.MACHATE_PREVIEW==='1')return signIn({demo:true,next:'/'});
     return show('Memorial & navigation preview', '<p>This is an isolated test site. All interactions stay here.</p>'+form('/preview-demo',field('member','1'),'Enter preview')+form('/preview-demo',field('member','2'),'Try as another classmate'));
   }
   if (!post && !member && env.PREVIEW_LABEL && (path==='/' || path==='/signin'))
@@ -427,6 +459,48 @@ async function route(req, env, record, setViewer, ctx) {
     }});
   }
   if(isMemorial(member.name)) return new Response('This is a memorial profile.',{status:403});
+  if(!post && path==='/reunion/agenda.pdf') return eventAsset(env,'agenda-v2.pdf');
+  const potyPath=path==='/poty'||path.startsWith('/poty/');
+  if((potyPath||path==='/spotlight'||path.startsWith('/spotlight/')||path.startsWith('/assets/spotlight-')) && !await events())return missing();
+  if(potyPath){
+    const host=!!(await events()).host;
+    if(!post && path==='/poty/client.js')return new Response(potyClient,{headers:{'Content-Type':'application/javascript; charset=utf-8'}});
+    if(!post && path==='/poty/state')return json({stamp:await potyStamp(one)});
+    if(post&&path==='/poty/action'){
+      let f;
+      try {f=await req.formData();} catch{return invalid('Invalid form.');}
+      const view=f.get('view')==='host'&&host?'host':'play';
+      const result=await potyAction({one,all,run,me,host,view},f);
+      const args=new URLSearchParams({notice:result.notice});
+      if(result.id)args.set('id',result.id);
+      return redirect((view==='host'?'/poty/host':'/poty')+'?'+args+'#poty');
+    }
+    const view=path==='/poty'?'play':path==='/poty/host'?'host':path==='/poty/stage'?'stage':null;
+    if(post||!view||(!host&&view!=='play'))return missing();
+    const model=await potyModel({one,all,me,host,view,focus:Number(u.searchParams.get('id')),notice:(u.searchParams.get('notice')||'').slice(0,180)});
+    return renderPage('POTY Awards',potyPage(model),member,{home:true,active:'/poty'});
+  }
+  if(!post && /^\/assets\/spotlight-(fitness|arts|impact|passion)\.webp$/.test(path))
+    return eventAsset(env,path.slice('/assets/'.length));
+  const spotlightURL = key => key ? '/media/'+key+'?w=256' : null;
+  // The home rail features four different people. The gallery shows every line.
+  const spotlightPeople = async (memberId=null,home=false) => {
+    const rows=await all(`WITH published AS (
+      SELECT a.*,row_number() OVER (PARTITION BY a.member ORDER BY a.updated DESC,a.topic) AS position
+      FROM spotlight_submissions a JOIN members m ON m.id=a.member AND m.suspended=0
+      WHERE (?=0 OR m.invited=1 OR m.role='admin') AND (? IS NULL OR a.member=?)
+    ), selected AS (
+      SELECT * FROM published WHERE (?=0 OR position=1) ORDER BY updated DESC,member,topic LIMIT ?
+    )
+    SELECT a.member,a.topic,a.line,a.updated,r.name,${portrait} AS portrait FROM selected a
+      JOIN roster r ON r.id=a.member ${seedJoin}
+      ORDER BY a.updated DESC,a.member,a.topic`,+pilot,memberId,memberId,+home,home?4:-1,+pilot);
+    return rows.map(row=>({...row,portrait:spotlightURL(row.portrait)}));
+  };
+  if(path==='/spotlight'||path.startsWith('/spotlight/'))
+    return spotlightRoute({req,u,member,one,all,redirect,missing,spotlightPeople,
+      spotlightPortrait:async()=>{await loadChrome();return spotlightURL(member.portrait);},
+      show:(title,body)=>renderPage(title,body,member,{home:true,active:'/spotlight'})});
   if(path==='/fundraising'||path.startsWith('/fundraising/'))
     return fundraisingRoute({req,u,member,one,all,show:(title,body)=>renderPage(title,body,member,{home:true,active:'/fundraising'}),redirect,missing});
 
@@ -1085,8 +1159,14 @@ async function route(req, env, record, setViewer, ctx) {
     return renderPage(summary.title,literaryArticle(article,photos,next),member,{home:true,active:summary.inIssue?'/lsd':'/'});
   }
   if (path==='/') {
-    const [{rows,next},meet,unlock,fresh,features] = await Promise.all([feed(9),meetSummary(),whatsappCompletion(),freshProfiles(),loadFeatureNav()]);
-    return renderPage('Kal • Aaj • Aur Kal',page.home(rows,next,id(),me,meet,unlock,fresh,await faceNudge(env,me),!!await one("SELECT id FROM roster WHERE lower(trim(name))='sachin kumar suman'"),features.tniteHome?teaser():'',features.lsd?literaryTeaser():'',features.fundraising?fundraisingTeaser():'',galaxyHomeCard(await mySlice())),member,{home:true,active:'/'});
+    const [{rows,next},meet,unlock,fresh,features,spotlights] = await Promise.all([
+      feed(9),meetSummary(),whatsappCompletion(),freshProfiles(),loadFeatureNav(),
+      events().then(role=>role?spotlightPeople(null,true):null).catch(error=>{
+        if(/no such table:\s+(?:main\.)?spotlight_submissions\b/i.test(error?.message??''))return null;
+        throw error;
+      })
+    ]);
+    return renderPage('Kal • Aaj • Aur Kal',page.home(rows,next,id(),me,meet,unlock,fresh,await faceNudge(env,me),!!await one("SELECT id FROM roster WHERE lower(trim(name))='sachin kumar suman'"),features.tniteHome?teaser():'',features.lsd?literaryTeaser():'',features.fundraising?fundraisingTeaser():'',galaxyHomeCard(await mySlice()),(spotlights?spotlightBanner(spotlights,topicName,escape):'')+(features.events?potyBanner():'')),member,{home:true,active:'/'});
   }
   if (tnEnabled && path==='/admin/reunion-performances' && !post) {
     const lead=await leadSection();
@@ -1226,7 +1306,7 @@ async function route(req, env, record, setViewer, ctx) {
     const tracker = await one("SELECT * FROM reunion_tracker WHERE member=? AND status='attending'",me);
     const saved = await one('SELECT details FROM reunion_logistics WHERE member=?',me);
     const tniteListed=tnEnabled&&live.listed!==false;
-    return renderPage('December reunion',page.reunion(member,tracker,saved && parse(saved.details),directory,u.searchParams.get('saved')==='1',tniteListed&&(await editor()||!!await leadSection()),tniteListed,!!live?.signup),member,{home:true});
+    return renderPage('December reunion',page.reunion(member,tracker,saved && parse(saved.details),directory,u.searchParams.get('saved')==='1',tniteListed&&(await editor()||!!await leadSection()),tniteListed,!!live?.signup,!!await events()),member,{home:true});
   }
   const person = path.match(/^\/people\/(\d+)$/);
   if (person) {
@@ -1924,7 +2004,7 @@ async function route(req, env, record, setViewer, ctx) {
     ]);
     return show('Admin View',page.adminSummary(coverage,attendees.map(({details,...row})=>({
       ...row,saved:!!details,missing:missingReunionDetails(reunionValues(row,parse(details)))
-    }))));
+    })),!!await events()));
   }
   if (path==='/admin/galaxy.csv' && !post && admin) {
     const kind=u.searchParams.get('kind');

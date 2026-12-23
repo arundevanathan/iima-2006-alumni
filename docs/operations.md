@@ -291,3 +291,23 @@ Design: `docs/superpowers/specs/2026-12-10-who-did-i-hang-with-design.md`.
   people at the top of nearly everyone's list only because they are in most photos, change it to `affinity`.
 - **Rollout:** deploy with `GALAXY=admin`; press "Recompute galaxy now"; look at a dozen galaxies and the top-5
   list; then set `GALAXY=on`.
+
+## Machate Raho and Spotlight Us
+
+The programme in `agenda.mjs` is a snapshot of the 26–28 December 2026 itinerary checked against the v2 PDF. Update both the programme and download when timings change. Never publish the tracker or its operational columns.
+
+Apply `migrations/0041_spotlight.sql` followed by `migrations/0042_reunion_events.sql` to the target D1 database. Copy these six event files from the isolated preview's R2 prefix `machate-raho-2026/` to the same prefix in the target bucket.
+
+- `machate-raho.webp` is the public mark used at sign-in.
+- `spotlight-fitness.webp`, `spotlight-arts.webp`, `spotlight-impact.webp` and `spotlight-passion.webp` are the restricted topic illustrations.
+- `agenda-v2.pdf` is the original three-page file served to members at `/reunion/agenda.pdf`.
+
+Keep demo data and preview configuration isolated. The Machate Raho preview uses its own D1 and R2 bindings, a preview invitation and the existing demo switch with `MACHATE_PREVIEW=1`. Production keeps the existing theme preference and normal email sign-in.
+
+Both sections require membership in `reunion_event_access`. Site administrators have no bypass. A row grants access to participate, and `host=1` additionally grants control of POTY and the projector. Spotlight review and CSV export require site admin rights as well as membership. The membership list lives only in D1. The shared programme still lists both events. Home features the four most recently updated Spotlight authors.
+
+### Running POTY Awards
+
+On `/poty/host` edit, add or archive drafts before opening individual awards or all nomination awards. Opening an award never changes site access. The participants at `/poty` nominate one person or one pair per award and can replace or withdraw the nomination until shortlisting. Reasons are for hosts. Select at least two nominees for a live vote. There is only one live vote at a time. People can change their vote until the host closes it. The host can return an empty poll to shortlisting. Close voting, check the result and reveal it separately. Ties share the award.
+
+Open `/poty/stage` on the projector. The stage follows the current vote and latest result, polling every five seconds. It shows turnout and keeps the tally hidden until reveal. The dorm competitions freeze the current confirmed alumni count or share of each dorm when locked. Counts exclude family guests, unknown dorms and the memorial entry. Record the winning T-Nite section from the judges separately.

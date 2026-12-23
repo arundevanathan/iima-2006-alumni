@@ -155,19 +155,20 @@ export async function fundraisingRoute({req,u,member,one,all,show,redirect,missi
 export const fundraisingCSS=`
 .giving-page{max-width:1000px;margin:0 auto;color:var(--ink);padding-bottom:1.5rem}
 .giving-label{font:700 .75rem/1.35 var(--mono);text-transform:uppercase;letter-spacing:.12em;color:var(--brick);margin:0 0 .4rem}
-.giving-hero{border-top:4px solid var(--brick-fired);background:var(--tint);border-radius:0 0 18px 18px;padding:clamp(1.2rem,5vw,3.5rem);margin:0 0 1.25rem}
+.giving-hero{border-top:4px solid transparent;border-image:var(--class-rule) 1;background:var(--tint);border-radius:0 0 18px 18px;padding:clamp(1.2rem,5vw,3.5rem);margin:0 0 1.25rem}
 .giving-page .giving-hero h1{font:650 clamp(2.35rem,6vw,4.45rem)/1.02 var(--serif);margin:.25rem 0 .75rem;letter-spacing:-.05em}
-.giving-hero:has(.giving-progress){padding:clamp(.95rem,3.5vw,2.35rem);background:linear-gradient(120deg,var(--brick-wash),var(--tint) 72%)}
+.giving-hero:has(.giving-progress){padding:clamp(.95rem,3.5vw,2.35rem)}
 .giving-hero .giving-intro{color:var(--ink);margin:0;max-width:56ch}
 .giving-progress{margin-top:.8rem}
 .giving-meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
-.giving-meter{display:grid;gap:.35rem;min-width:0;border:1px solid var(--line);border-radius:14px;padding:clamp(.65rem,2vw,1.15rem);background:var(--paper)}
-.giving-meter:hover{border-color:var(--brick);color:var(--ink)}.giving-meter-name{font-weight:700;line-height:1.15}
-.giving-amount{display:flex;align-items:baseline;gap:.25rem;white-space:nowrap;line-height:1.2}.giving-amount strong{display:inline-block;font:700 clamp(1.05rem,3.1vw,1.85rem)/1.2 var(--serif)}
+.giving-meter{display:grid;gap:.35rem;min-width:0;border:1px solid var(--line);border-radius:14px;padding:clamp(.65rem,2vw,1.15rem);background:var(--paper);--cause:var(--brick);border-top:3px solid var(--cause);color:var(--cause)}
+.giving-meter:nth-child(2){--cause:var(--sage)}
+.giving-meter:is(:hover,:focus-visible){border-color:var(--cause);color:var(--ink)}.giving-meter-name{font-weight:700;line-height:1.15}
+.giving-amount{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem;white-space:nowrap;line-height:1.2}.giving-amount strong{display:inline-block;font:700 clamp(1.05rem,3.1vw,1.85rem)/1.2 var(--serif)}
 .giving-amount small,.giving-target,.giving-meter-caption{color:var(--muted);font-size:.82rem}
 .giving-meter-caption{display:flex;justify-content:space-between;gap:.25rem}.giving-meter progress{width:100%;height:.52rem;border:none;appearance:none;overflow:hidden;border-radius:30px;background:var(--tint)}
 .giving-meter progress::-webkit-progress-bar{background:var(--tint)}
-@media(max-width:355px){.giving-meters{grid-template-columns:1fr}.giving-meters .giving-meter-name{min-height:0}}.giving-meter progress::-webkit-progress-value{background:var(--brick-fired)}.giving-meter progress::-moz-progress-bar{background:var(--brick-fired)}
+@media(max-width:355px){.giving-meters{grid-template-columns:1fr}.giving-meters .giving-meter-name{min-height:0}}.giving-meter progress::-webkit-progress-value{background:var(--cause)}.giving-meter progress::-moz-progress-bar{background:var(--cause)}
 .giving-cause,.giving-admin,.giving-committee{background:var(--paper);border:1px solid var(--line);border-radius:18px;margin-bottom:1.2rem;overflow:hidden}
 .giving-cause,.giving-pledge{scroll-margin-top:6rem}.giving-image{position:relative;height:clamp(135px,24vw,250px);overflow:hidden;display:grid;place-items:center;background:var(--brick-wash);color:var(--brick)}
 .giving-image img{width:100%;height:100%;min-height:0;object-fit:cover;object-position:50% 57%;border-radius:0}
@@ -208,7 +209,7 @@ export const fundraisingCSS=`
 .giving-notice .giving-donate-confirm{display:flex;gap:.4em;width:fit-content;max-width:100%;box-sizing:border-box;min-height:44px;align-items:center;justify-content:center;margin:.65rem 0 0;padding:.5rem .9rem;background:var(--brick);color:var(--on-brick);border-radius:8px;text-decoration:none;text-align:center}
 .giving-notice .giving-donate-confirm:hover{background:var(--brick-deep);color:var(--on-brick)}
 .giving-notice .giving-donate-confirm:focus-visible{outline:2px solid var(--brick);outline-offset:3px}
-.giving-teaser{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.65rem 1rem;border:1px solid var(--line);border-inline-start:4px solid var(--brick-fired);border-radius:16px;background:linear-gradient(110deg,var(--brick-wash),var(--paper) 75%);padding:clamp(.85rem,3vw,1.45rem);margin:1rem 0;color:var(--ink)}
+.giving-teaser{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.65rem 1rem;border:1px solid var(--line);border-inline-start:4px solid var(--brick-fired);border-radius:16px;background:var(--paper);padding:clamp(.85rem,3vw,1.45rem);margin:1rem 0;color:var(--ink)}
 .giving-teaser:hover{border-color:var(--brick);color:var(--ink)}.giving-teaser p,.giving-teaser h2{margin:.15rem 0}.giving-teaser p{line-height:1.4}.giving-teaser h2{font:650 clamp(1.35rem,4vw,2rem)/1.08 var(--serif)}
 .giving-teaser-cta{justify-self:start;border-radius:999px;padding:.43rem .85rem;background:var(--brick);color:var(--on-brick);font-size:.89rem;font-weight:700;white-space:nowrap}
 .giving-mark{display:grid;place-items:center;width:2.8rem;height:2.8rem;border-radius:50%;background:var(--brick-wash);color:var(--brick);font-size:1.6rem}
