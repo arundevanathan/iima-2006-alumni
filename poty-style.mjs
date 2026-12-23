@@ -72,6 +72,15 @@ export const potyCSS=shared+`
 .py-person{min-width:0}
 .py-row small,.py-reason{display:block;font:400 1rem/1.4 var(--sans)}
 .py-reason{margin-top:.5rem}
+.py-prepare{background:var(--tint);padding:1rem;border-radius:var(--r)}
+.py-prepare>.py-row{background:var(--paper);justify-content:space-between;padding:.25rem .75rem}
+.py-prepare>.py-row form{margin:0}
+.py-prepare>.py-row button{color:var(--brick);background:transparent;text-decoration:underline;padding:.5rem}
+.py-prepare form:has([value="prepare"]){margin-top:1rem}
+.py-timer{display:flex;align-items:center;gap:.55rem;color:var(--brick);font-weight:600;font-variant-numeric:tabular-nums}
+.py-timer span{font:600 1.75rem/1.1 var(--mono);background:var(--brick-wash);border-radius:var(--r-sm);padding:.3em .45em;min-width:2.2em;text-align:center}
+.py-stage .py-timer{color:#faf5e9;font-size:clamp(1.2rem,2vw,2.5rem);margin-bottom:2vh}
+.py-stage .py-timer span{background:#e4c08a;color:#0e2f45;font-size:clamp(2.5rem,5vw,5rem);padding:.12em .28em}
 .py-medal{padding:1.5rem .7rem;text-align:center;font:650 1.9rem/1.3 var(--serif)}
 .py-medal .py-kicker{margin-bottom:.45rem}
 .py-update{position:fixed;bottom:calc(75px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:.5rem 1rem;background:var(--ink);color:var(--paper);border-radius:var(--r);width:max-content;max-width:95%;z-index:11}
@@ -111,7 +120,7 @@ body:has(.py-stage)>:is(.bar,footer,nav){display:none}
 .py-previews span{display:block;font:500 .74rem/1.5 var(--mono)}
 .py-previews a:is(:hover,[aria-current]){background:#963f2e;color:white}
 .py[data-demo] .py-stage{position:relative}
-.py[data-demo] #poty{scroll-margin-top:6rem}
+.py #poty{scroll-margin-top:5rem}
 .py[data-demo]:has(.py-stage) .py-demo{max-width:1200px;margin:1rem auto}
 @media(max-width:960px){.py-previews{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:520px){.py-demo{padding:.7rem;font-size:.84rem}.py-previews a{font-size:.78rem}.py-previews{gap:.22rem}.py[data-demo] .py-stage-controls>*{font-size:.84rem;padding:.5rem}}

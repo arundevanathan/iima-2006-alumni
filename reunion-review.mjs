@@ -15,7 +15,7 @@ export async function eventAccess(one,member) {
 const titles={spotlight:'Spotlight Us',poty:'POTY Awards'};
 export function launchShare(section) {
   return {title:titles[section]+' · IIMA Class of 2006',url:'https://iima-class-of-2006.in/'+section,
-    description:section==='poty'?'Twenty years on, the awards are back. See the awards and have your say.':'What do you love doing outside work? Tell the batch in one line.'};
+    description:section==='poty'?'POTY is back! Open this link and keep it handy. You’ll have 60 seconds to vote for each award.':'What do you love doing outside work? Tell the batch in one line.'};
 }
 
 const root='/reunion/review';
@@ -44,8 +44,8 @@ function reviewCard(section,live){
       ${cta('/'+section,'View '+titles[section])}${awards?'<a href="/poty/host">Host controls</a>':''}${share(section)}`:
     awards?`${sampleBallot()}
       ${cta('/poty/demo?step=host','See nominations received')}
-      <nav aria-label="Preview POTY rounds">${[['draft','Draft controls'],['nominate','Nomination form'],['shortlist','Shortlist'],['vote','Ballot'],['sealed','Poll closed'],['reveal','Results'],['stage','Projector']].map(([step,text])=>`<a href="/poty/demo?step=${step}">${text}</a>`).join('')}</nav>
-      <p>All preview rounds use fictional names and votes. To change the actual award list, open <a href="/poty/host">host controls</a>.</p>`:
+      <nav aria-label="Preview POTY rounds">${[['draft','Draft controls'],['nominate','Nomination form'],['shortlist','Shortlist'],['vote','60-second ballot'],['sealed','Poll closed'],['reveal','Results'],['stage','Projector']].map(([step,text])=>`<a href="/poty/demo?step=${step}">${text}</a>`).join('')}</nav>
+      <p>All preview rounds use fictional names and votes. Load the nominees for each 60-second vote in <a href="/poty/host">host controls</a>.</p>`:
     `<div class="review-faces">${spotlightSamples.map(s=>`<a href="${s.href}"><img src="${s.portrait}" alt="" width="245" height="370"><span>${s.name.split(' ')[0]}</span></a>`).join('')}</div>
        ${cta('/spotlight','View test spotlights')}
        <nav aria-label="Review Spotlight Us"><a href="/#spotlight-feature-heading">Home banner</a><a href="/spotlight#spotlight-share">Submission form</a></nav>
@@ -70,11 +70,11 @@ function confirmPage(section,stats){
     <p>All signed-in batchmates will see this section on the home page, in the menu and on the agenda. The other section stays as it is.</p>
     <section class="review-card">
     ${awards?`<p>The sample screens will disappear. This permanently clears <b>${count(stats.n,'trial nomination')} and ${count(stats.v,'trial vote')}</b>, all shortlists, results and locked attendance figures.</p>
-      <p>Your ${count(stats.awards,'active award')}, edits and archived awards are kept. No live poll will start.</p>`:
+      <p>Your ${count(stats.awards,'active award')}, edits and archived awards are kept. Host-prepared nominees stay on their ballots. Each 60-second vote starts only when a host opens it.</p>`:
       `<p>The four examples will disappear. This permanently deletes <b>${count(stats.n,'trial submission')}</b>, including any lines the organisers added. The gallery starts empty.</p>`}
     <form method="post" action="${launch}">
       <input type="hidden" name="section" value="${section}">
-      ${awards?`<label class="review-check"><input type="checkbox" name="open" value="yes" ${stats.polls?'checked':'disabled'}>Open nominations immediately for ${count(stats.polls,'individual or pair award')}. Leave unchecked to open them later in host controls.</label>`:''}
+      ${awards?`<label class="review-check"><input type="checkbox" name="open" value="yes" ${stats.polls?'':'disabled'}>Also open nominations immediately for ${count(stats.polls,'individual or pair award')}. Leave unchecked to use the hosts’ nominee lists.</label>`:''}
       <label class="review-check"><input type="checkbox" name="confirm" value="yes" required>I’m ready to clear the test data and launch ${titles[section]} for the batch.</label>
       <button class="review-primary" type="submit">Reset test data &amp; go live</button>
       <a href="${root}">Cancel</a>
@@ -93,7 +93,7 @@ export async function reviewRoute({req,u,access,one,me,missing,redirect,show}){
   if(access[section+'Live'])return back();
   if(!post){
     const stats=await one(section==='poty'?`SELECT (SELECT count(*) FROM poty_nominations) n,
-      (SELECT count(*) FROM poty_votes) v, count(*) awards, count(*) FILTER (WHERE kind IN ('single','pair')) polls
+      (SELECT count(*) FROM poty_votes) v, count(*) awards, count(*) FILTER (WHERE kind IN ('single','pair') AND prepared='[]') polls
       FROM poty_awards WHERE phase!='archived'`:'SELECT count(*) n FROM spotlight_submissions');
     return show('Launch '+titles[section],confirmPage(section,stats));
   }
