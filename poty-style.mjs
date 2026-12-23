@@ -31,6 +31,7 @@ export const potyCSS=shared+`
 .py :is(.py-head,.py-medal,.py-stage) .py-kicker{color:#e4c08a}
 .py .py-head h1{font:650 clamp(2.3rem,5vw,4.5rem)/1.1 var(--serif);letter-spacing:-.025em;margin:.9rem 0 .4rem;color:#e4c08a}
 .py-head p{font:italic 400 clamp(1.05rem,2vw,1.5rem)/1.35 var(--serif)}
+.py .py-head>small{display:block;color:#e4c08a;margin-top:.65rem;font:600 .9rem/1.4 var(--sans)}
 .py-arches{display:flex;gap:clamp(16px,2vw,28px);overflow:auto;padding:1.95rem 9px 0;scrollbar-width:none;scroll-snap-type:x proximity}
 .py-arches>*{flex:1 0 145px;scroll-snap-align:center;display:grid;place-items:center;text-align:center;grid-template-rows:2.25rem 1fr auto;padding:1rem .55rem .8rem;background:#faf5e9;color:#0e2f45;border-radius:10rem 10rem 0 0;outline:4px solid var(--rim);outline-offset:3px;font-size:.92rem}
 .py-arches>div{opacity:.85}
