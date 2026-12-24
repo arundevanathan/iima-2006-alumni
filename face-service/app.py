@@ -136,7 +136,7 @@ def orientation(data, quick=False):
         if len(found) == 1 and clearly_upright(found[0], min(small.size)):
             return {"model": ORIENTATION_MODEL, "status": "upright", "angle": 0}
     angles = (0, 90, 180, 270)
-    scores = []
+    scores, counts = [], []
     for angle in angles:
         rotated = image.rotate(-angle, expand=True)
         arr = np.ascontiguousarray(np.asarray(rotated)[:, :, ::-1])
@@ -151,13 +151,15 @@ def orientation(data, quick=False):
             if eye_width >= 3 and dy >= .35*eye_width and abs(dx) <= .65*dy:
                 votes.append(score)
         scores.append(sum(votes))
+        counts.append(len(votes))
     ranked = sorted(range(4), key=lambda i: scores[i], reverse=True)
     best, second = ranked[:2]
     win, runner = scores[best], scores[second]
     confident = win >= .75 and win >= 1.8*runner and win-runner >= .45
     return {"model": ORIENTATION_MODEL,
             "status": ("upright" if best == 0 else "candidate") if confident else "review",
-            "angle": angles[best] if confident else None}
+            "angle": angles[best] if confident else None,
+            "faces": counts[best]}
 
 
 class Handler(BaseHTTPRequestHandler):
