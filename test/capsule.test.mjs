@@ -1,29 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generateKeyPairSync,createHash} from 'node:crypto';
+import {crc32} from 'node:zlib';
 import {capsuleRoute,maxFile} from '../capsule.mjs';
-import {encryptLetter,prompts} from '../capsule-view.mjs';
-import {readLetter} from '../tools/open-capsule.mjs';
+import {prompts} from '../capsule-view.mjs';
 import worker from '../worker.mjs';
 
-const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:3072});
-const key=publicKey.export({format:'der',type:'spki'}).toString('base64');
 const base='https://test.example/time-capsule';
 const member={id:7,name:'Test Member'};
 const get=()=>new Request(base);
 const route=(req,env,who=member)=>capsuleRoute(req,env,who,String);
-const post=({body,digest})=>new Request(base,{method:'POST',body,headers:{'X-Capsule-SHA256':digest,'Content-Length':body.size}});
-const metadata={member:7,answers:[{prompt:prompts[0],text:'A private thought 🌱'}],attachment:{size:4,type:'image/png'}};
-const encrypt=()=>encryptLetter(key,metadata,new Blob(['test']));
+const post=({body,id})=>new Request(base,{method:'POST',body,headers:{'X-Capsule-Submission':id,'Content-Length':body.size}});
+const makePacket=(answers=['A private thought 🌱','','','',''],type='image/png',file='test')=>({
+  id:crypto.randomUUID(),body:new Blob([JSON.stringify({member:7,answers,type}),'\n',file],{type:'application/octet-stream'})
+});
 function bucket(){
   const objects=new Map();
   return {objects,head:async k=>objects.get(k),get:async k=>objects.get(k),
     async put(k,bytes,opts){
       assert.equal(opts.onlyIf.get('If-None-Match'),'*');
       if(objects.has(k))return null;
-      const body=Buffer.from(bytes);
-      if(createHash('sha256').update(body).digest('hex')!==opts.sha256)throw Error('Bad checksum');
-      const rec={body,size:body.length,customMetadata:opts.customMetadata};
+      const body=Buffer.from(bytes instanceof Blob?await bytes.arrayBuffer():bytes);
+      assert.equal(opts.httpMetadata.contentType,'application/zip');
+      const rec={body,size:body.length,etag:String(crc32(body)),customMetadata:opts.customMetadata};
       objects.set(k,rec);
       return rec;
     }};
@@ -36,22 +34,43 @@ test('public invitation, standard sign-in, same-origin write and no anonymous up
   assert.match(invite,/signin\?next=%2Ftime-capsule/);
   assert.doesNotMatch(invite,/<textarea/);
   for(const prompt of prompts)assert.ok(invite.includes(prompt));
-  const req=post(await encrypt());
+  const req=post(makePacket());
   assert.equal((await worker.fetch(req,env)).status,403);
   req.headers.set('Origin','https://test.example');
   assert.equal((await worker.fetch(req,env)).status,401);
   assert.equal(env.CAPSULES.objects.size,0);
 });
-test('letter and media round trip offline only, protected against accidental alteration',async()=>{
-  const {body}=await encrypt(),bytes=Buffer.from(await body.arrayBuffer());
-  assert.equal(bytes.includes('private thought'),false);
-  const {note,file}=await readLetter(bytes,privateKey);
-  assert.deepEqual(note,metadata);assert.equal(file.toString(),'test');
-  bytes[410]^=1;
-  await assert.rejects(readLetter(bytes,privateKey));
+test('ordinary ZIP contains UTF-8 letter and unchanged optional media, with no password',async()=>{
+  for(const type of ['','image/png','video/mp4']){
+    const env=stores();
+    const request=post(makePacket(undefined,type,type?'test':''));
+    assert.equal((await route(request,env)).status,200);
+    const {body}=env.CAPSULES.objects.get('letters/7.zip');
+    let offset=0;
+    function read(name){
+      assert.equal(body.readUInt32LE(offset),0x04034b50);
+      assert.equal(body.readUInt16LE(offset+6),0);
+      const length=body.readUInt32LE(offset+18),start=offset+30+body.readUInt16LE(offset+26);
+      assert.equal(body.toString('utf8',offset+30,start),name);
+      const part=body.subarray(start,start+length);
+      assert.equal(crc32(part),body.readUInt32LE(offset+14));
+      offset=start+length;
+      return part.toString();
+    }
+    const note=read('Dear-2031.txt');
+    assert.ok(note.includes('Test Member')&&note.includes(prompts[0])&&note.includes('A private thought 🌱'));
+    if(type)assert.equal(read('attachment.'+type.split('/')[1]),'test');
+    assert.equal(body.readUInt32LE(offset),0x02014b50);
+  }
+});
+test('reject empty, malformed, too long or unsupported responses, accept media alone',async()=>{
+  const env=stores(),empty=Array(5).fill('');
+  for(const packet of [makePacket(empty,'',''),makePacket([]),makePacket(Array(5).fill('a'.repeat(4001))),makePacket(empty,'text/html')])
+    assert.equal((await route(post(packet),env)).status,400);
+  assert.equal((await route(post(makePacket(empty)),env)).status,200);
 });
 test('member only, first seal wins, retry is idempotent, receipts never include text or a download',async()=>{
-  const env=stores(),first=await encrypt(),second=await encrypt();
+  const env=stores(),first=makePacket(),second=makePacket();
   assert.equal((await route(post(first),env,{id:9})).status,400);
   const oversized=post(first);
   oversized.headers.set('Content-Length',maxFile+200000);
@@ -68,7 +87,7 @@ test('member only, first seal wins, retry is idempotent, receipts never include 
   assert.equal((await route(new Request(base+'/7'),env)).status,404);
 });
 test('lost connection between writes is repaired from the original',async()=>{
-  const env=stores(),packet=await encrypt(),put=env.CAPSULE_BACKUP.put;
+  const env=stores(),packet=makePacket(),put=env.CAPSULE_BACKUP.put;
   env.CAPSULE_BACKUP.put=()=>{throw Error('offline');};
   assert.equal((await route(post(packet),env)).status,503);
   assert.equal(env.CAPSULES.objects.size,1);
@@ -77,7 +96,7 @@ test('lost connection between writes is repaired from the original',async()=>{
   assert.deepEqual(env.CAPSULES.objects,env.CAPSULE_BACKUP.objects);
 });
 test('chunked uploads enforce the client size limit and require exact byte count',async()=>{
-  const env=stores(),packet=await encrypt();
+  const env=stores(),packet=makePacket();
   function chunked(n){
     const req=post(packet);
     req.headers.delete('Content-Length');

@@ -99,7 +99,7 @@ export function capsulePage(state,member,escape) {
   const start='<a class="button" href="/signin?next=%2Ftime-capsule">Sign in to write your note</a>';
   const message=(title,description,action='')=>'<div class="message"><div class="badge">'+icon(5)+'</div><h3>'+title+'</h3><p>'+description+'</p>'+action+'</div>';
   const home='<a href="/">Back to the reunion site</a>';
-  const receipt=message('Sealed for 2031','Your note is encrypted and saved in two places. We’ll bring it back at our 25-year reunion. Until then, you can’t read or change it here.',home);
+  const receipt=message('Sealed for 2031','Your note is tucked away for our 25-year reunion. See you in 2031!',home);
   const intro='<p class="intro">Five years from now, we’ll gather for our 25-year reunion. What would you like to remember about your life today?</p>';
   let content;
   if(state==='sealed')content=receipt;
@@ -107,14 +107,14 @@ export function capsulePage(state,member,escape) {
   else if(state==='closed')content=message('It’s 2031','The collection is closed. The reunion organisers will coordinate the return of the letters.',home);
   else if(state==='invite')content=intro+start+'<p style="margin:12px 0 30px">Open to the whole batch, in Jaipur or at home. Pick any prompt. You can also add a photo or video.</p>'+letter(false)+'<div class="actions">'+start+'</div>';
   else content=intro+`<p style="margin-bottom:26px">Answer any prompt. Write up to 4,000 characters each. Your draft stays in this tab. Closing or refreshing will clear it.</p>`+letter(true)+
-    `<div class="actions"><p>Your device encrypts your note and attachment before upload. The reunion custodians will use a separate key to return your letter in 2031. It won’t appear in the gallery or on your profile.</p>
+    `<div class="actions"><p>We’ll save your note for 2031. Only the organisers with archive access can read it. It won’t appear on your profile or in the gallery.</p>
     <button id="review" disabled>`+icon(6)+`Review my note</button><p id="status" role="status" aria-live="polite"></p>
     <a id="signin" href="/signin?next=%2Ftime-capsule" target="_blank" rel="noopener" hidden>Sign in again in a new tab</a>
-    <noscript>Enable JavaScript to encrypt and seal your note.</noscript></div>
+    <noscript>Enable JavaScript to save your note.</noscript></div>
     <dialog aria-labelledby="confirm"><h3 id="confirm">Your letter to 2031</h3><div id="summary"></div>
     <p>One letter per person. Once sealed, it can’t be reopened or edited on the site.</p>
     <button class="secondary" id="edit" autofocus>Keep writing</button><button id="seal">`+icon(5)+`Seal until 2031</button></dialog>
-    <template id="receipt">`+receipt+`</template><script src="/time-capsule/client.js" defer></script>`;
+    <template id="receipt">`+receipt+`</template><script src="/time-capsule/client-v2.js" defer></script>`;
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
     <title>Dear 2031… · IIMA ’06 Time Capsule</title><meta property="og:title" content="Dear 2031… · IIMA ’06 Time Capsule">
@@ -131,25 +131,9 @@ export function capsulePage(state,member,escape) {
   }});
 }
 
-// Standalone functions sent as an external script under the site's CSP.
-export async function encryptLetter(publicKey,metadata,file) {
-  const enc=new TextEncoder(), subtle=crypto.subtle;
-  const rsa=await subtle.importKey('spki',Uint8Array.from(atob(publicKey),c=>c.charCodeAt(0)),
-    {name:'RSA-OAEP',hash:'SHA-256'},false,['wrapKey']);
-  const aes=await subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt']);
-  const header=new Uint8Array(408);
-  header.set(enc.encode('IIMA06v1'));
-  new DataView(header.buffer).setUint32(8,metadata.member);
-  const iv=crypto.getRandomValues(header.subarray(12,24));
-  header.set(new Uint8Array(await subtle.wrapKey('raw',aes,rsa,'RSA-OAEP')),24);
-  const plain=await new Blob([JSON.stringify(metadata),'\n',...(file?[file]:[])]).arrayBuffer();
-  const ciphertext=await subtle.encrypt({name:'AES-GCM',iv,additionalData:header},aes,plain);
-  const body=new Blob([header,ciphertext],{type:'application/octet-stream'});
-  const digest=Array.from(new Uint8Array(await subtle.digest('SHA-256',await body.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
-  return {body,digest};
-}
+export const mediaTypes={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',m4v:'video/x-m4v'};
 
-const compose=String.raw`function compose(key,limit,encrypt,prompts) {
+const compose=String.raw`function compose(limit,prompts,types) {
   const el=id=>document.getElementById(id);
   const inputs=Array.from(document.querySelectorAll('textarea')),media=el('media'),dialog=document.querySelector('dialog');
   const review=el('review'),status=el('status'),author=el('author');
@@ -179,12 +163,11 @@ const compose=String.raw`function compose(key,limit,encrypt,prompts) {
   }
   function mediaType(file){
     const ext=file.name.split('.').pop().toLowerCase();
-    const types={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif',mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',m4v:'video/x-m4v'};
     return Object.values(types).includes(file.type)?file.type:(!file.type&&Object.hasOwn(types,ext)?types[ext]:null);
   }
   function note(){
     const file=media.files[0];
-    return {member:Number(author.dataset.id),name:author.textContent,created:new Date().toISOString(),
+    return {member:Number(author.dataset.id),
       answers:inputs.map((input,index)=>({prompt:prompts[index],text:input.value.trim()})),
       attachment:file?{type:mediaType(file),size:file.size}:null};
   }
@@ -196,7 +179,7 @@ const compose=String.raw`function compose(key,limit,encrypt,prompts) {
   };
   window.addEventListener('beforeunload',leave);
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
-  if(!window.crypto?.subtle||!dialog.showModal){status.textContent='Open this page in an up-to-date browser to seal your letter.';return;}
+  if(!dialog.showModal){status.textContent='Open this page in an up-to-date browser to seal your letter.';return;}
   review.disabled=false;
   review.onclick=()=>{
     const data=note();
@@ -222,11 +205,15 @@ const compose=String.raw`function compose(key,limit,encrypt,prompts) {
     controls.forEach(c=>c.disabled=true);
     el('signin').hidden=true;
     try{
-      status.textContent='Encrypting your letter…';
-      packet ||= await encrypt(key,note(),media.files[0]);
-      status.textContent='Saving both copies. Please keep this page open…';
+      status.textContent='Saving your note… Please keep this page open.';
+      if(!packet){
+        const data=note();
+        const info={member:data.member,answers:data.answers.map(a=>a.text),type:data.attachment?.type||''};
+        const body=new Blob([JSON.stringify(info),'\n',...media.files],{type:'application/octet-stream'});
+        packet={body,id:crypto.randomUUID()};
+      }
       const res=await fetch('/time-capsule',{method:'POST',redirect:'error',body:packet.body,
-        headers:{'X-Capsule-SHA256':packet.digest,'X-Capsule-Size':String(packet.body.size)}});
+        headers:{'X-Capsule-Submission':packet.id,'X-Capsule-Size':String(packet.body.size)}});
       const {state}=await res.json();
       if(state==='signin'){
         el('signin').hidden=false;
@@ -244,12 +231,11 @@ const compose=String.raw`function compose(key,limit,encrypt,prompts) {
       window.scrollTo(0,0);
       const heading=document.querySelector('h3');heading.tabIndex=-1;heading.focus();
     }catch{
-      status.textContent='We couldn’t confirm both copies. Your draft is still here. Try sealing it again. A saved letter will never be overwritten.';
+      status.textContent='We couldn’t confirm your submission. Your draft is still here. Try sealing it again. A saved letter will never be overwritten.';
     }finally{
       controls.forEach(c=>c.disabled=false);
       busy=false;
     }
   };
 }`;
-export const capsuleClient=(key,limit)=>'('+compose+')('+JSON.stringify(key)+','+limit+',('+encryptLetter.toString()+'),'+JSON.stringify(prompts)+');';
-
+export const capsuleClient=limit=>'('+compose+')('+limit+','+JSON.stringify(prompts)+','+JSON.stringify(mediaTypes)+');';

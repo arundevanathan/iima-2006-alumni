@@ -31,12 +31,12 @@ function crc32(bytes) {
   return ~crc;
 }
 
-// XLSX uses a ZIP container. Store these small XML parts without compression.
-function zip(files) {
+// Store text (including workbook XML) or original binary attachments without compression.
+export function zip(files) {
   const local = [], central = [];
   let offset = 0, directorySize = 0;
   for (const [path, contents] of Object.entries(files)) {
-    const name = encoder.encode(path), data = encoder.encode(contents);
+    const name = encoder.encode(path), data = contents instanceof Uint8Array ? contents : encoder.encode(contents);
     const header = new DataView(new ArrayBuffer(30));
     header.setUint32(0, 0x04034b50, true);
     header.setUint16(4, 20, true);

@@ -329,27 +329,13 @@ Each authenticated member can seal once. Drafts exist only in the open tab. Each
 answers and up to one 40 MiB attachment. Keep the two buckets private, without expiry or public domains.
 No D1 migration. Do not reuse a production binding in preview. Use separate empty R2 buckets for local tests.
 
-The browser uses a random AES-256-GCM key per submission wrapped with the RSA-3072 OAEP SHA-256
-public key in capsule-key.mjs. Never replace it during collection. Each v1/{numeric-roster-id}.capsule
-contains the 8-byte IIMA06v1 marker, big-endian uint32 roster ID, 12-byte nonce, 384-byte wrapped
-key, then AES-GCM ciphertext with a 16-byte tag. The whole 408-byte header is authenticated.
-The plaintext is one UTF-8 JSON line, LF, then the unmodified attachment if present.
-Only member ID, size, time and ciphertext checksum are operational metadata. No read or edit route.
+Each submission is an ordinary ZIP at letters/{numeric-roster-id}.zip in the private
+iima-2006-capsules bucket. The ZIP contains Dear-2031.txt in UTF-8 and optionally
+attachment.<extension>. No recovery key or special software is required. The site
+only displays a receipt after submission. Anyone with direct storage access can read
+the files, so restrict bucket access to organisers responsible for the archive.
 
-CAPSULES (iima-2006-capsules) is authoritative. CAPSULE_BACKUP (iima-2006-capsules-backup) is a
-second copy under the same Cloudflare account. Writes are conditional and checksum checked.
-Revisiting after a partial save retries the mirror. After the reunion and annually through 2031,
-compare key lists and SHA-256 checksums, repair missing mirrors from the original, and export a
-separate offline copy of the encrypted objects. Preserve the roster ID mapping. Keep storage paid
-and check recovery kit access at handover. Never place the private key alongside those exports,
-in Git, in the Worker or in Cloudflare. Use two separately secured offline copies with the custodians.
-The date guard is operational. A custodian with both the private key and an archive can decrypt early.
-If the key is lost there is no reset.
-
-In 2031, coordinate return with the reunion organisers. The site does not publish entries.
-Use the offline kit with Node 24+ on an isolated computer. For each member, check the authenticated
-roster ID against the object name and return privately to the verified author. Treat file types
-and all content as untrusted. Never bulk-publish or automatically execute any attachment.
-
-    node tools/open-capsule.mjs /private/keeper.pem 123.capsule /private/new-output-123
-
+The first submission wins. A second copy is stored in iima-2006-capsules-backup.
+A repeat visit repairs an interrupted backup. Neither bucket should have a public
+domain or an expiry policy. Retain the roster ID mapping for the 2031 reunion.
+There is no automatic distribution or publication.
