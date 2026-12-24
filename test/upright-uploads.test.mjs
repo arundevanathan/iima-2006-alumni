@@ -28,7 +28,7 @@ function world(answer) {
   fx.portrait=()=>sqlite.prepare("SELECT value FROM profile_fields WHERE member=2 AND field='portraitObject'").get().value;
   return fx;
 }
-const sideways={status:'candidate',angle:90};
+const sideways={status:'candidate',angle:90,faces:2};
 const message=body=>({body,attempts:1,ack(){this.acked=true;},retry(){this.retried=true;}});
 
 test('a sideways upload is turned before its faces are read, and the original is kept', async()=>{
@@ -45,6 +45,13 @@ test('upright and uncertain uploads are left alone', async()=>{
     const w=world(answer);
     await scanPhoto(w.env,'p1','post/u1');
     assert.equal(w.key(),'social/u1'); assert.equal(w.objects.has('social/u1-rot90'),false);
+  }
+});
+test('one sideways face is not enough: that is often someone lying down', async()=>{
+  for(const faces of [1,undefined]) {   // undefined: a face service from before the count was added
+    const w=world({status:'candidate',angle:90,faces});
+    assert.equal((await scanPhoto(w.env,'p1','post/u1')).faces,1);
+    assert.equal(w.key(),'social/u1');
   }
 });
 test('a busy detector sends the job back to the queue instead of skipping the check', async()=>{

@@ -98,7 +98,7 @@ export async function detect(env,bytes,key,mode,wait=false) {
   if(x.model!==MODEL||!['upright','candidate','review'].includes(x.status)||
      (x.status==='candidate'&&![90,180,270].includes(x.angle))||
      (x.status==='upright'&&x.angle!==0))throw new Error('Invalid detector response');
-  return {status:x.status,angle:x.angle??null,reason:x.status==='review'?'No clear upright face evidence':null};
+  return {status:x.status,angle:x.angle??null,faces:x.faces??null,reason:x.status==='review'?'No clear upright face evidence':null};
 }
 export async function orientationRoute(req,env,show) {
   const url=new URL(req.url),path=url.pathname,post=req.method==='POST';

@@ -264,7 +264,7 @@ async function readObject(env, key) {
   return object.body instanceof Uint8Array ? object.body : new Uint8Array(await new Response(object.body).arrayBuffer());
 }
 
-// Turn a new photo upright when the detector is confident it is sideways or upside down. The turned copy gets a key of
+// Turn a new photo upright when the detector is confident it is sideways or upside down and two faces or more agree. The turned copy gets a key of
 // its own (old key + -rot90, -rot180 or -rot270), so no resized copy of the old one is shown and the original stays for
 // undo. save(newKey) points the photo at the copy and returns its result. Returns {key, bytes} of the copy, or null.
 async function turnUpright(env, key, bytes, shardKey, save) {
@@ -274,7 +274,8 @@ async function turnUpright(env, key, bytes, shardKey, save) {
   catch (error) { console.error('rotation check', error?.message); return null; }
   // Busy or starting: the job is retried, because a photo is only checked before its first face scan.
   if (result.defer) throw Object.assign(new Error('rotation check: ' + result.reason), {status: 503});
-  if (result.status !== 'candidate') return null;
+  // One sideways face is often someone lying down or bending over in an upright photo, so two must agree.
+  if (result.status !== 'candidate' || !(result.faces >= 2)) return null;
   const copy = cleanPhoto(bytes, result.angle), turnedKey = `${key}-rot${result.angle}`;
   // An existing copy means this photo was turned before and someone put it back.
   if (!copy || await env.MEDIA.head(turnedKey)) return null;

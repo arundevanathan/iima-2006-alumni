@@ -25,6 +25,7 @@ class OrientationTests(unittest.TestCase):
             with patch.object(app,"models",(object(),None)),patch.object(app,"detect",fake_detect):
                 result=app.orientation(data.getvalue())
             self.assertEqual(result["angle"],angle)
+            self.assertEqual(result["faces"],1)
             self.assertEqual(result["status"],"upright" if angle==0 else "candidate")
     def test_quick_high_confidence_uses_single_pass(self):
         data=io.BytesIO(); Image.new("RGB",(500,700)).save(data,format="PNG")
