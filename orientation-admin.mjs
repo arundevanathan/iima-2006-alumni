@@ -81,8 +81,9 @@ async function inventory(env,previous,scope,mode) {
   }while(cursor);
   return reconcile(rows,objects,previous,scope,mode);
 }
-async function detect(env,bytes,key,mode) {
-  const path='/orientation?scan='+mode;
+// wait: queue behind face recognition (new uploads) instead of yielding to it (admin scans).
+export async function detect(env,bytes,key,mode,wait=false) {
+  const path='/orientation?scan='+mode+(wait?'&wait=1':'');
   const init={method:'POST',body:bytes,headers:{'Content-Type':'application/octet-stream'}};
   // Same two existing containers, no new instance or recognition call.
   const reply=env.FACE_SERVICE_URL?await fetch(env.FACE_SERVICE_URL.replace(/\/$/,'')+path,init):

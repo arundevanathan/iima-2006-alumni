@@ -28,3 +28,14 @@ test('JPEG sanitizer keeps orientation but removes unrelated EXIF and comment by
   assert.deepEqual(clean.bytes,Uint8Array.of(255,216,...(o===1?[]:jpegOrientation(o)),...scan));
  }
 });
+test('cleanPhoto turns a photo clockwise by changing only its orientation tag',()=>{
+ const scan=Uint8Array.of(255,218,0,2,11,22,255,217);
+ const jpg=o=>Uint8Array.of(255,216,...(o===1?[]:jpegOrientation(o)),...scan);
+ // Each cycle is one display orientation turned 90 degrees clockwise at a time; the second one is the mirrored photos.
+ for(const cycle of [[1,6,3,8],[2,7,4,5]])for(let i=0;i<4;i++)for(const [step,angle] of [90,180,270].entries())
+  assert.deepEqual(cleanPhoto(jpg(cycle[i]),angle).bytes,jpg(cycle[(i+step+1)%4]),`${cycle[i]} turned ${angle}`);
+ const chunk=(type,...data)=>[0,0,0,data.length,...Buffer.from(type),...data,0,0,0,0];
+ const png=o=>Uint8Array.of(137,80,78,71,13,10,26,10,...chunk('IHDR',1),...(o===1?[]:pngOrientation(o)),...chunk('IDAT',2),...chunk('IEND'));
+ assert.deepEqual(cleanPhoto(png(1),90),{bytes:png(6),type:'image/png'});
+ assert.deepEqual(cleanPhoto(png(6),270).bytes,png(1));
+});

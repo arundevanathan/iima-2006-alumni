@@ -36,14 +36,22 @@ export function pngOrientation(o){
   v.setUint32(8+t.length,(crc^0xffffffff)>>>0);return chunk;
 }
 
+// Orientation tags in clockwise steps of 90 degrees: plain photos, then mirrored ones.
+const TURNS=[[1,6,3,8],[2,7,4,5]];
+const turned=(orientation,angle)=>{
+  const cycle=TURNS.find(steps=>steps.includes(orientation));
+  return cycle[(cycle.indexOf(orientation)+angle/90)%4];
+};
 
-export function cleanPhoto(bytes) {
+// Strips metadata. angle (90, 180 or 270) also turns the photo clockwise by its orientation tag; the pixels are not re-encoded.
+export function cleanPhoto(bytes,angle=0) {
   if (bytes[0]===255 && bytes[1]===216) {
     const parts=[bytes.subarray(0,2)];
     let offset=2, orientation=1;
     while (offset+4<=bytes.length && bytes[offset]===255) {
       const marker=bytes[offset+1];
       if (marker===218 && bytes.at(-2)===255 && bytes.at(-1)===217) {
+        orientation=turned(orientation,angle);
         if(orientation!==1) parts.splice(1,0,jpegOrientation(orientation));
         parts.push(bytes.subarray(offset));
         return {bytes:joinBytes(parts),type:'image/jpeg'};
@@ -67,7 +75,7 @@ export function cleanPhoto(bytes) {
       const type=String.fromCharCode(...bytes.subarray(offset+4,offset+8));
       if(type==='eXIf'&&orientation===1)orientation=readOrientation(bytes.subarray(offset+8,end-4));
       if (['IHDR','PLTE','IDAT','IEND','tRNS'].includes(type)) parts.push(bytes.subarray(offset,end));
-      if (type==='IEND') {if(orientation!==1)parts.splice(2,0,pngOrientation(orientation));return {bytes:joinBytes(parts),type:'image/png'};}
+      if (type==='IEND') {orientation=turned(orientation,angle);if(orientation!==1)parts.splice(2,0,pngOrientation(orientation));return {bytes:joinBytes(parts),type:'image/png'};}
       offset=end;
     }
   }

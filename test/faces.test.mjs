@@ -124,6 +124,7 @@ function faceWorld(mode='on'){
   // The fake service reads the photo's first byte and returns one unit vector per listed dimension.
   env.FACES={idFromName:n=>n,get:()=>({fetch:async(url,init)=>{
     if(fx.serviceDown) return new Response('down',{status:503});
+    if(new URL(url).pathname==='/orientation') return Response.json({model:'scrfd-orientation-v1',status:'upright',angle:0});
     const dims=fx.photoFaces[new Uint8Array(init.body)[0]]||[];
     return Response.json({model:'buffalo_l/w600k_r50',width:100,height:100,faces:dims.map((d,i)=>({box:[i*50,0,i*50+40,40],score:0.9,size:40,
       embedding:Buffer.from(vectorBytes(unitVec(d))).toString('base64')}))});
@@ -791,7 +792,8 @@ test('Q1: a photo job for a photo already scanned does not call the face service
   await handleQueue({messages:[message({type:'media',post:'p1',media:a})]},w.env);
   const again=message({type:'media',post:'p1',media:a});
   await handleQueue({messages:[again]},w.env);
-  assert.equal(calls,1); assert.equal(again.acked,1); assert.equal(autoTags(w,2),1);
+  assert.equal(calls,2);   // rotation check, then faces
+  assert.equal(again.acked,1); assert.equal(autoTags(w,2),1);
 });
 test('Q2: a reference job for someone rebuilt after it was queued does nothing', async()=>{
   const w=faceWorld(); w.photoFaces[50]=[0]; picture(w,2); let calls=0;
