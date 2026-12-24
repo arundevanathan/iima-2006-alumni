@@ -197,6 +197,15 @@ has one face and nobody else is tagged, it can be their hand-tagged face referen
 an album does not say which photo. Removing such a photo from "Photos of you" records it as `removed` in `face_matches`
 and leaves the memory's tag alone. Existing memory tags are picked up as references by the next **Scan all photos now**.
 
+**Turning new photos upright.** Just before a memory photo's first face scan, and before a new portrait, Then or Now
+photo is first used as a reference, the same container's `/orientation` check looks at it. If it is confident that the photo is
+sideways or upside down (`candidate`), a turned copy is stored under the old key plus `-rot90`, `-rot180` or `-rot270`, the
+photo is pointed at it, and the faces are read from the copy. Only the orientation tag changes; the picture is not
+re-encoded. Uncertain photos (no clear faces) are left alone, and so are photos scanned before this was added. The original
+is kept until the member replaces a profile photo. To put a memory photo back: set `uploads.object_key` to the key without
+the `-rot…` ending and delete its `face_scans` row; it is not turned again while the turned copy exists. For a profile photo,
+set `profile_fields.value` the same way and set `face_prefs.ref_tried` to NULL. This follows `FACE_TAGGING`: off means no check.
+
 **Scan all photos now** on `/admin/faces` runs the same batch at once, with up to 5,000 photos and reference rebuilds
 for everyone who needs one (each 15-minute batch takes 100 people at a time). The finish job re-matches everyone rebuilt
 in the last hour, up to 600 per run.

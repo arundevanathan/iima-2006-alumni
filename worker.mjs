@@ -1439,7 +1439,7 @@ async function route(req, env, record, setViewer, ctx) {
       try { await run('INSERT OR REPLACE INTO profile_fields VALUES(?,?,?)',me,inline,key); }
       catch (error) { await env.MEDIA.delete(key); throw error; }
       warmVariants(env,ctx,key,photo.type,profileWidths);
-      if (original?.value) await Promise.allSettled([env.MEDIA.delete(original.value)]);
+      if (original?.value) await Promise.allSettled(photoCopies(original.value).map(key=>env.MEDIA.delete(key)));
       await markRefs(env,me);
       return saved();
     }
@@ -1490,7 +1490,7 @@ async function route(req, env, record, setViewer, ctx) {
     }
     for (const upload of uploads) warmVariants(env,ctx,upload.key,upload.photo.type,profileWidths);
     if (uploads.length) await markRefs(env,me);
-    await Promise.allSettled(originals.filter(row=>uploads.some(upload=>upload.field===row.field)&&row.value).map(row=>env.MEDIA.delete(row.value)));
+    await Promise.allSettled(originals.filter(row=>uploads.some(upload=>upload.field===row.field)&&row.value).flatMap(row=>photoCopies(row.value)).map(key=>env.MEDIA.delete(key)));
     return saved();
   }
   if (path==='/gallery') {
@@ -2113,6 +2113,9 @@ async function route(req, env, record, setViewer, ctx) {
   }
   return missing();
 }
+
+// A photo the batch turned upright (see turnUpright in faces.mjs) has its original beside it.
+const photoCopies = key => [...new Set([key,key.replace(/-rot(90|180|270)$/,'')])];
 
 // Variant generation shared by concurrent requests in this isolate, keyed by variant object key.
 const variantWork = new Map();

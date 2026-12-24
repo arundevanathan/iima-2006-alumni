@@ -1,5 +1,9 @@
 import io
+import threading
 import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 import numpy as np
 from PIL import Image
@@ -43,6 +47,29 @@ class OrientationTests(unittest.TestCase):
         data=io.BytesIO();Image.new("RGB",(60,80)).save(data,format="PNG")
         with patch.object(app,"models",(object(),None)),patch.object(app,"detect",return_value=[]):
             self.assertEqual(app.orientation(data.getvalue())["status"],"review")
+
+class BusyTests(unittest.TestCase):
+    def test_upload_checks_wait_their_turn_while_admin_scans_yield(self):
+        server=ThreadingHTTPServer(("127.0.0.1",0),app.Handler)
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        def ask(query):
+            url=f"http://127.0.0.1:{server.server_port}/orientation?scan=quick{query}"
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url,data=b"x"),timeout=10) as reply:
+                    return reply.status
+            except urllib.error.HTTPError as error:
+                return error.code
+        try:
+            with patch.object(app,"orientation",return_value={"status":"upright"}):
+                app.INFERENCE.acquire()
+                try:
+                    self.assertEqual(ask(""),429)
+                    threading.Timer(.3,app.INFERENCE.release).start()
+                    self.assertEqual(ask("&wait=1"),200)
+                finally:
+                    if app.INFERENCE.locked(): app.INFERENCE.release()
+        finally:
+            server.shutdown();server.server_close()
 
 if __name__=="__main__":
     unittest.main()

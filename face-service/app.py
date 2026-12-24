@@ -188,11 +188,12 @@ class Handler(BaseHTTPRequestHandler):
         data = self.rfile.read(length)
         try:
             if url.path == "/orientation":
-                # Never queue behind recognition; yield to the existing face pipeline.
-                if not INFERENCE.acquire(blocking=False):
+                # Admin scans never queue behind recognition; the check of a new upload (wait=1) is part of that pipeline.
+                query = parse_qs(url.query)
+                if not INFERENCE.acquire(blocking=query.get("wait") == ["1"]):
                     return self._send(429, {"error": "busy"})
                 try:
-                    result = orientation(data, quick=parse_qs(url.query).get("scan", ["thorough"])[0] == "quick")
+                    result = orientation(data, quick=query.get("scan", ["thorough"])[0] == "quick")
                 finally:
                     INFERENCE.release()
             else:
