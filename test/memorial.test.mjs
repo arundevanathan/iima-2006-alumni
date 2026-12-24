@@ -65,10 +65,14 @@ test('Sachin can be tagged on an individual image and on the entire album',async
  html=await body(await call('/people/3',viewer));assert.match(html,/album-collage-3/);assert.doesNotMatch(html,/data-photo-scope=/);
 });
 
- test('desktop navigation exposes memorial, photos and insights while mobile keeps More',async()=>{
+ test('desktop and mobile keep secondary navigation inside More',async()=>{
  const {call,session}=fixture();const ck=await session(2,'bbbb');const html=await body(await call('/',ck));
  const desktop=html.split('class="desktop-menu"')[1].split('</nav>')[0];
- for(const href of ['/photos-of-you','/remembering-sachin','/wa/'])assert.ok(desktop.includes('class="nav-desktop-extra" href="'+href+'"'));
+ const [primary,more]=desktop.split('<details class="nav-more">');
+ for(const href of ['/photos-of-you','/remembering-sachin','/wa/']){
+  assert.ok(!primary.includes('href="'+href+'"'));
+  assert.ok(more.includes('href="'+href+'"'));
+ }
  const mobile=html.split('aria-label="Mobile navigation"')[1];assert.match(mobile,/class="nav-more"/);assert.match(mobile,/In Memoriam · Sachin/);
  assert.doesNotMatch(html,/Campus & traditions/);
  });

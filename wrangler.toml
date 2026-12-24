@@ -19,6 +19,14 @@ database_id = "65f8c7f3-44ae-455a-98d0-17dcd12bd1ca"
 binding = "MEDIA"
 bucket_name = "iima-2006-alumni-media"
 
+[[r2_buckets]]
+binding = "CAPSULES"
+bucket_name = "iima-2006-capsules"
+
+[[r2_buckets]]
+binding = "CAPSULE_BACKUP"
+bucket_name = "iima-2006-capsules-backup"
+
 [images]
 binding = "IMAGES"
 

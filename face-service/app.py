@@ -99,6 +99,67 @@ def analyse(data, mode):
     return {"model": MODEL, "width": w, "height": h, "faces": faces}
 
 
+ORIENTATION_MODEL = "scrfd-orientation-v1"
+
+def clearly_upright(face, short_side):
+    box, score, points = face
+    if score < .90 or min(box[2]-box[0], box[3]-box[1]) < max(32, .22*short_side):
+        return False
+    eyes = (points[0] + points[1]) / 2
+    mouth = (points[3] + points[4]) / 2
+    dx, dy = mouth - eyes
+    eye_width = np.linalg.norm(points[0]-points[1])
+    if eye_width < 12 or not .55*eye_width <= dy <= 1.8*eye_width or abs(dx) > .25*dy:
+        return False
+    # Eyes and mouth should both be roughly horizontal, nose between their midpoints.
+    return (abs(points[0][1]-points[1][1]) <= .20*eye_width
+            and abs(points[3][1]-points[4][1]) <= .25*eye_width
+            and eyes[1] < points[2][1] < mouth[1]
+            and abs(points[2][0]-eyes[0]) <= .30*eye_width)
+
+
+def orientation(data, quick=False):
+    """Detector-only orientation scores in EXIF-corrected display space."""
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            image = ImageOps.exif_transpose(source).convert("RGB")
+        image.thumbnail((768, 768), Image.LANCZOS)
+    except Exception as error:
+        raise ValueError("unreadable image") from error
+    detector, _ = models
+    # Cheap, conservative positive-only shortcut. Unclear results fall back to the original four-angle algorithm.
+    if quick:
+        small = image.copy()
+        small.thumbnail((512, 512), Image.LANCZOS)
+        arr = np.ascontiguousarray(np.asarray(small)[:, :, ::-1])
+        found = _run(arr, detector)
+        if len(found) == 1 and clearly_upright(found[0], min(small.size)):
+            return {"model": ORIENTATION_MODEL, "status": "upright", "angle": 0}
+    angles = (0, 90, 180, 270)
+    scores = []
+    for angle in angles:
+        rotated = image.rotate(-angle, expand=True)
+        arr = np.ascontiguousarray(np.asarray(rotated)[:, :, ::-1])
+        votes = []
+        for box, score, points in detect(arr, detector):
+            if score < .65 or min(box[2]-box[0], box[3]-box[1]) < 18:
+                continue
+            eyes = (points[0] + points[1]) / 2
+            mouth = (points[3] + points[4]) / 2
+            dx, dy = mouth - eyes
+            eye_width = np.linalg.norm(points[0]-points[1])
+            if eye_width >= 3 and dy >= .35*eye_width and abs(dx) <= .65*dy:
+                votes.append(score)
+        scores.append(sum(votes))
+    ranked = sorted(range(4), key=lambda i: scores[i], reverse=True)
+    best, second = ranked[:2]
+    win, runner = scores[best], scores[second]
+    confident = win >= .75 and win >= 1.8*runner and win-runner >= .45
+    return {"model": ORIENTATION_MODEL,
+            "status": ("upright" if best == 0 else "candidate") if confident else "review",
+            "angle": angles[best] if confident else None}
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, status, payload):
         body = json.dumps(payload).encode()
@@ -116,18 +177,28 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlparse(self.path)
-        if url.path != "/faces":
+        if url.path not in ("/faces", "/orientation"):
             return self._send(404, {"error": "not found"})
         mode = parse_qs(url.query).get("mode", ["photo"])[0]
-        if mode not in ("photo", "portrait"):
+        if url.path == "/faces" and mode not in ("photo", "portrait"):
             return self._send(400, {"error": "unknown mode"})
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= 20 * 1024 * 1024:
             return self._send(400, {"error": "unreadable image"})
         data = self.rfile.read(length)
         try:
-            with INFERENCE:
-                result = analyse(data, mode)
+            if url.path == "/orientation":
+                # Admin scans never queue behind recognition; the check of a new upload (wait=1) is part of that pipeline.
+                query = parse_qs(url.query)
+                if not INFERENCE.acquire(blocking=query.get("wait") == ["1"]):
+                    return self._send(429, {"error": "busy"})
+                try:
+                    result = orientation(data, quick=query.get("scan", ["thorough"])[0] == "quick")
+                finally:
+                    INFERENCE.release()
+            else:
+                with INFERENCE:
+                    result = analyse(data, mode)
             return self._send(200, result)
         except ValueError:
             return self._send(400, {"error": "unreadable image"})
@@ -146,3 +217,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

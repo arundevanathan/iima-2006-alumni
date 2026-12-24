@@ -1,6 +1,10 @@
 // Automatic face tagging: matching, the face-service client, queue jobs, eligibility and admin.
 // Design: docs/superpowers/specs/2026-11-25-face-tagging-design.md, changed by 2026-11-26-face-tagging-batch-design.md
 
+import { refreshGalaxy } from './galaxy.mjs';
+import { cleanPhoto } from './image-orientation.mjs';
+import { detect as detectOrientation } from './orientation-admin.mjs';
+
 export const FACE_BAR = 0.35;
 export const FACE_MODEL = 'buffalo_l/w600k_r50';
 
@@ -245,10 +249,9 @@ export async function mediaObject(db, media) {
 
 const MAX_SEND = 15 * 1024 * 1024;
 
-// A photo to analyse: the original, or for a very large one a 1600 px copy made with Cloudflare Images.
-async function photoBytes(env, key) {
-  const bytes = await readObject(env, key);
-  if (!bytes || bytes.byteLength <= MAX_SEND || !env.IMAGES) return bytes;
+// What to analyse: the original, or for a very large one a 1600 px copy made with Cloudflare Images.
+async function photoBytes(env, bytes) {
+  if (bytes.byteLength <= MAX_SEND || !env.IMAGES) return bytes;
   const result = await env.IMAGES.input(new Response(bytes).body).transform({width: 1600, height: 1600, fit: 'scale-down'})
     .output({format: 'image/jpeg', quality: 90});
   return new Uint8Array(await result.response().arrayBuffer());
@@ -259,6 +262,27 @@ async function readObject(env, key) {
   if (!object) return null;
   if (object.arrayBuffer) return new Uint8Array(await object.arrayBuffer());
   return object.body instanceof Uint8Array ? object.body : new Uint8Array(await new Response(object.body).arrayBuffer());
+}
+
+// Turn a new photo upright when the detector is confident it is sideways or upside down. The turned copy gets a key of
+// its own (old key + -rot90, -rot180 or -rot270), so no resized copy of the old one is shown and the original stays for
+// undo. save(newKey) points the photo at the copy and returns its result. Returns {key, bytes} of the copy, or null.
+async function turnUpright(env, key, bytes, shardKey, save) {
+  if (/-rot(90|180|270)$/.test(key) || bytes.byteLength > MAX_SEND) return null;
+  let result;
+  try { result = await detectOrientation(env, bytes, shardKey, 'quick', true); }
+  catch (error) { console.error('rotation check', error?.message); return null; }
+  // Busy or starting: the job is retried, because a photo is only checked before its first face scan.
+  if (result.defer) throw Object.assign(new Error('rotation check: ' + result.reason), {status: 503});
+  if (result.status !== 'candidate') return null;
+  const copy = cleanPhoto(bytes, result.angle), turnedKey = `${key}-rot${result.angle}`;
+  // An existing copy means this photo was turned before and someone put it back.
+  if (!copy || await env.MEDIA.head(turnedKey)) return null;
+  await env.MEDIA.put(turnedKey, copy.bytes, {httpMetadata: {contentType: copy.type}});
+  let saved = false;
+  try { saved = changes(await save(turnedKey)) > 0; }
+  finally { if (!saved) await env.MEDIA.delete(turnedKey); }
+  return saved ? {key: turnedKey, bytes: copy.bytes} : null;
 }
 
 async function eligibleRefs(env, except = new Set()) {
@@ -357,9 +381,11 @@ export async function scanPhoto(env, post, media, notify = 'later') {
   const db = env.DB;
   if (faceMode(env) === 'off') return {faces: 0, tagged: []};
   const key = await mediaObject(db, media);
-  const bytes = key && await photoBytes(env, key);
-  if (!bytes) return {faces: 0, tagged: []};
-  const result = await analyseImage(env, bytes, 'photo', media);
+  const original = key && await readObject(env, key);
+  if (!original) return {faces: 0, tagged: []};
+  const upright = media.startsWith('post/') ? await turnUpright(env, key, original, media, next =>
+    q(db, 'UPDATE uploads SET object_key=? WHERE id=? AND object_key=?', next, media.slice(5), key).run()) : null;
+  const result = await analyseImage(env, await photoBytes(env, upright?.bytes ?? original), 'photo', media);
   const stamp = Date.now();
   await db.batch([
     q(db, 'DELETE FROM faces WHERE media=?', media),
@@ -450,7 +476,7 @@ export async function forgetTopicFaces(db, topic) {
 
 // ---------- reference faces ----------
 
-const safeNext = value => /^\/(?![\/\\])[^\r\n\\]*$/.test(String(value || '')) ? String(value) : '/';
+const safeNext = value => /^\/(?![\/\\])[^\x00-\x1f\x7f\\]*$/.test(String(value || '')) ? String(value) : '/';
 const see = url => new Response(null, {status: 303, headers: {Location: url}});
 const missingPage = () => new Response('Page unavailable', {status: 404});
 const eligible = async (env, member) => !!await first(env.DB, `SELECT 1 AS ok WHERE ${ELIGIBLE('?', await wide2006(env))}`, member);
@@ -550,16 +576,25 @@ export function consistent(refs) {
   return {kept, dropped: refs.filter(r => !kept.includes(r)).map(r => ({...r, agreement: best[refs.indexOf(r)]}))};
 }
 
+const OWN_FIELDS = {portrait: 'portraitObject', then: 'thenPhotoObject', now: 'nowPhotoObject'};
+
 export async function refreshRefs(env, member) {
   const db = env.DB;
   if (!await eligible(env, member)) return 0;
   const wide = await wide2006(env);
   const found = wide ? await storedRefs(db, member) : [], unreadable = [];
   const chosen = found.map(r => r.vector);
-  for (const [source, key] of await refSources(db, member)) {
+  for (let [source, key] of await refSources(db, member)) {
     try {
-      const bytes = await readObject(env, key);
+      let bytes = await readObject(env, key);
       if (!bytes) continue;
+      // The member's own photos are checked for rotation until they are in use as a reference.
+      const field = OWN_FIELDS[source];
+      if (field && !await first(db, 'SELECT 1 AS ok FROM face_refs WHERE member=? AND object_key=?', member, key)) {
+        const upright = await turnUpright(env, key, bytes, 'ref-' + member, next =>
+          q(db, 'UPDATE profile_fields SET value=? WHERE member=? AND field=? AND value=?', next, member, field, key).run());
+        if (upright) ({key, bytes} = upright);
+      }
       const face = pickFace(source, (await analyseImage(env, bytes, 'photo', 'ref-' + member)).faces, chosen);
       if (!face) continue;
       found.push({source, key, bytes: face.bytes, vector: face.vector});
@@ -756,6 +791,7 @@ export async function finishRun(env) {
     AND EXISTS(SELECT 1 FROM face_refs r WHERE r.member=f.member) ORDER BY f.member LIMIT ?`, Date.now() - REMATCH_WINDOW_MS, REMATCH_MAX);
   await rematchMembers(env, recent.map(r => r.member));
   await summarise(env);
+  await refreshGalaxy(env);   // new tags change who is in photos with whom; never throws
 }
 
 export async function faceCron(env) {

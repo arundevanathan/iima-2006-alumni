@@ -1,8 +1,15 @@
+import {spotlightBannerCSS} from "./spotlight-banner.mjs";
+import {fundraisingCSS} from './fundraising.mjs';
+import {lsdCSS} from './lsd-style.mjs';
+import {tnCSS} from './tnite-style.mjs';
+import {reminderSubject,reminderBody} from './reunion-reminder.mjs';
 import {isMemorial, memorialName, memorialPhotos, memorialCSS} from './memorial.mjs';
+import { galaxyCSS } from './galaxy-client.mjs';
 import {navigationLinks,mobileNavigation,mobileNavCSS} from './navigation.mjs';
-import { agenda, missingReunionDetails, outings, partySummary, reunionValues } from './reunion.mjs';
+import { agendaCSS, renderAgenda } from './agenda.mjs';
+import { missingReunionDetails, outings, partySummary, reunionValues } from './reunion.mjs';
 import { socialScript } from './social.mjs';
-import { fontFaces, theme, tokens } from './theme.mjs';
+import { fontFaces, theme, tokens, reunionBrandCSS } from './theme.mjs';
 export const escape = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const e=escape;
 const link=(href,label)=>`<a href="${e(href)}">${e(label)}</a>`;
@@ -46,13 +53,32 @@ const portrait=(person,lazy=true,width=96,sizes='')=>person.portrait
   : `<span class="initials" aria-hidden="true">${e(person.name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join(''))}</span>`;
 const reunionTitle='Kal • Aaj • Aur Kal';
 const titleCreative=()=>`<span>Kal</span><span aria-hidden="true">•</span><span>Aaj</span><span aria-hidden="true">•</span><span>Aur Kal</span>`;
+const reunionLogo = (cls='',loading='eager') => `<img class="${cls}" src="/assets/machate-raho.webp" alt="Machate Raho · Class of ’06 · 20 years later" loading="${loading}">`;
+const reunionArt = `<div class="reunion-art">
+  <svg viewBox="0 0 560 342" aria-hidden="true" focusable="false">
+    <path fill="#1f4e6e" d="M0 342V195A140 140 0 0 1 140 55V342Z"/>
+    <path fill="#c4573a" d="M560 342V195A140 140 0 0 0 420 55V342Z"/>
+    <path fill="#4f5e3a" d="M348 342V196a83 83 0 0 1 166 0V342Z"/>
+    <path fill="#8b3f2f" d="M35 342V196a83 83 0 0 1 166 0V342Z"/>
+    ${Array.from({length:11},(_,i)=>`<path d="M${39+i*6} 342V196a${79-i*6} ${79-i*6} 0 0 1 ${158-i*12} 0V342" fill="none" stroke="#d77a5b" stroke-width="3"/>`).join('')}
+    <path fill="#fef6ed" d="M111 342V169a169 169 0 0 1 338 0V342Z"/>
+    <path fill="#c98a3e" d="M102 342a69 69 0 0 1 138 0Z"/>
+    <path fill="#4f5e3a" d="M66 342a49 49 0 0 1 98 0Z"/>
+    ${Array.from({length:6},(_,i)=>`<path d="M${390+i*6} 342V279a${65-i*6} ${65-i*6} 0 0 1 ${130-i*12} 0V342" fill="none" stroke="#e4c08a" stroke-width="4"/>`).join('')}
+  </svg>${reunionLogo()}</div>`;
 const shareTitle = 'Kal · Aaj · Aur Kal | IIMA Class of 2006';
 const shareDescription = 'Reconnect with classmates, revisit campus memories, and get ready for the IIMA Class of 2006 reunion.';
-const shareMeta = `<meta name="description" content="${e(shareDescription)}">
-  <meta property="og:type" content="website"><meta property="og:title" content="${e(shareTitle)}">
-  <meta property="og:description" content="${e(shareDescription)}"><meta name="twitter:card" content="summary">
-  <meta property="og:image" content="https://iima-class-of-2006.in/campus/logo.png">
-  <meta property="og:image:alt" content="IIM Ahmedabad logo">`;
+const shareMeta = (preview={}) => {
+  const title=preview.title||shareTitle,description=preview.description||shareDescription;
+  const eventBrand=!preview.url || preview.url.endsWith('/spotlight') || preview.url.endsWith('/poty');
+  return `<meta name="description" content="${e(description)}">
+    <meta property="og:type" content="website"><meta property="og:title" content="${e(title)}">
+    <meta property="og:description" content="${e(description)}"><meta name="twitter:card" content="summary">
+    <meta property="og:site_name" content="IIMA Class of 2006">
+    ${preview.url?`<meta property="og:url" content="${e(preview.url)}">`:''}
+    <meta property="og:image" content="https://iima-class-of-2006.in/${eventBrand?'assets/machate-raho.webp':'campus/logo.png'}">
+    <meta property="og:image:alt" content="${eventBrand?'Machate Raho · IIMA Class of 2006':'IIM Ahmedabad logo'}">`;
+};
 const paths={like:'M20 8c0 4-8 9-8 9S4 12 4 8a4 4 0 0 1 8-1 4 4 0 0 1 8 1Z',comment:'M5 5h14v10h-7l-4 4v-4H5z',tag:'M4 5h9l7 7-7 7-9-9z M8 8h.1',edit:'M3 21l2-6L17 3a2.8 2.8 0 0 1 4 4L9 19z M5 15l4 4 M15 5l4 4',close:'m6 6 12 12M18 6 6 18'};
 const iconGraphic = kind => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[kind]}"/></svg>`;
 const icon = (kind,label,attrs='') => `<button type="button" class="icon-action" aria-label="${e(label)}" data-tooltip="${e(label)}" ${attrs}>${iconGraphic(kind)}</button>`;
@@ -113,26 +139,32 @@ export function profileMemoryRows(rows,person){
   });
 }
 
+const memoryVideo=(post,preload='none')=>post.video_label
+  ?`<video class="memory-video" controls playsinline preload="${preload}" aria-label="${e(post.video_label)}" src="/media/video/${encodeURIComponent(post.id)}">Your browser does not support video playback.</video>`
+  :'';
+
 const memoryCards = (rows,priority=false) => rows.map((post,index)=>{
   const photos=JSON.parse(post.collage_photos||'[]');
   const scoped=!!post.photo_scope;
   const album=!scoped&&photos.length>1, photo=post.album_cover?'post/'+post.album_cover:photos[0];
   const title=post.album_title||'Photo album';
+  const video=memoryVideo(post);
   const previews=album?[photo,...photos.filter(media=>media!==photo)].slice(0,3):[];
   const albumImages=previews.map((media,slot)=>`<span class="album-preview-tile"><img src="${mediaSrc(media,slot===0?480:256)}" srcset="${mediaSet(media,slot===0?[256,480,768]:[96,256,480])}" sizes="${slot===0?'(max-width: 490px) 63vw, (max-width: 850px) 30vw, 270px':'(max-width: 490px) 32vw, (max-width: 850px) 15vw, 135px'}" alt="" decoding="async" ${priority&&index<3&&slot===0?'fetchpriority="high"':'loading="lazy"'}>${slot===2&&photos.length>3?`<span class="album-more"><strong>+${photos.length-3}</strong><span>more photos</span></span>`:''}</span>`).join('');
   const image=photo?`<img src="${mediaSrc(photo,480)}" srcset="${mediaSet(photo,[480,768,1200])}" sizes="(max-width: 490px) 95vw, (max-width: 850px) 45vw, 400px" data-full-src="/media/${e(photo)}" alt="${e(album?title:'Memory shared by '+post.author_name)}" decoding="async" ${priority&&index<3?'fetchpriority="high"':'loading="lazy"'}>`:'';
-  return `<article class="collage-card${photo?'':' text-memory'}" data-post="${e(post.id)}"${!scoped&&photos.length===1?` data-single-photo="${e(photo)}"`:''}${scoped?` data-photo-scope="${e(post.photo_scope)}"`:''}>
+  return `<article class="collage-card${photo||video?'':' text-memory'}" data-post="${e(post.id)}"${!scoped&&photos.length===1?` data-single-photo="${e(photo)}"`:''}${scoped?` data-photo-scope="${e(post.photo_scope)}"`:''}>
     ${memoryAuthor(post)}
     <div class="collage-visual">
-      ${album?`<a class="album-cover album-collage album-collage-${previews.length}" href="/posts/${e(post.id)}" aria-label="Open ${e(title)}, ${photos.length} photos">${albumImages}</a>`:
+      ${video|| (album?`<a class="album-cover album-collage album-collage-${previews.length}" href="/posts/${e(post.id)}" aria-label="Open ${e(title)}, ${photos.length} photos">${albumImages}</a>`:
         `<button type="button" class="memory-enlarge" data-enlarge aria-label="View memory from ${e(post.author_name)}">
-        ${photo?image:`<span class="memory-quote">${e(post.body)}</span>${post.body.length>240?'<span class="memory-read-more">Read full memory</span>':''}`}</button>`}
+        ${photo?image:`<span class="memory-quote">${e(post.body)}</span>${post.body.length>240?'<span class="memory-read-more">Read full memory</span>':''}`}</button>`)}
     </div>
     <div class="memory-card-footer">
     ${scoped?`<p class="registry">Photo from ${e(title)}</p>`:''}
     ${album?`<h3 class="memory-album-title">${link('/posts/'+post.id,title)}</h3>`:''}
-    ${photo&&post.body&&!['Shared a yearbook photo.','Shared a photo.'].includes(post.body)?`<p class="memory-caption">${e(post.body)}</p>`:''}
+    ${(photo||video)&&post.body&&!['Shared a yearbook photo.','Shared a photo.'].includes(post.body)?`<p class="memory-caption">${e(post.body)}</p>`:''}
     ${album?`<a class="album-open-link" href="/posts/${e(post.id)}">Tap to open album · ${photos.length} photos <span aria-hidden="true">→</span></a>`:''}
+    ${video?`<a class="album-open-link" href="/posts/${e(post.id)}">Open memory <span aria-hidden="true">→</span></a>`:''}
     ${scoped?`<a class="album-open-link" href="/posts/${e(post.id)}#photo-${e(post.photo_scope.replaceAll('/','-'))}">Tap to open album · ${post.album_photo_total} photos <span aria-hidden="true">→</span></a><small style="display:block">Likes and comments are shared with the original memory.</small>`:''}
     <div data-memory-tags>${scoped?memoryTags(post):cardTags(post)}</div>
     <div class="collage-actions">
@@ -151,8 +183,8 @@ const memoryCards = (rows,priority=false) => rows.map((post,index)=>{
 
   </article>`;
 }).join('');
-const memoryDialog=()=>`<dialog class="memory-dialog" aria-label="Memory">${icon('close','Close','data-close')}<div data-dialog-content></div></dialog>`;
-const memoryBatch=(rows,priority=false)=>`<div class="memory-collage">${memoryCards(rows,priority)||'<p>No memories here yet.</p>'}</div>`;
+export const memoryDialog=()=>`<dialog class="memory-dialog" aria-label="Memory">${icon('close','Close','data-close')}<div data-dialog-content></div></dialog>`;
+export const memoryBatch=(rows,priority=false)=>`<div class="memory-collage">${memoryCards(rows,priority)||'<p>No memories here yet.</p>'}</div>`;
 const collage=(rows,next,priority=false)=>`<div data-feed>${memoryBatch(rows,priority)}</div>
 ${next?`<a class="feed-more" data-feed-next href="${e(next)}" aria-label="Load more memories">Load more memories</a>`:''}
 ${memoryDialog()}`;
@@ -190,8 +222,20 @@ export const siteCSS = `
   .directory-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(10rem,100%),1fr));gap:1rem}.directory-card{display:block;overflow:hidden;background:var(--tile);border:1px solid var(--line);border-radius:1rem;text-decoration:none}.directory-card img,.directory-card .initials{width:100%;aspect-ratio:1;display:grid;place-items:center;background:var(--tint);border-radius:0;font-size:2rem}.directory-card div{padding:.75rem}.directory-card small{display:block}
   .memory-nav{display:flex;flex-wrap:wrap;gap:.6rem 1.3rem;align-items:center;margin-bottom:1rem}.memory-feed{max-width:44rem}
   @media(max-width:600px){.directory-controls{grid-template-columns:1fr 1fr}.directory-controls label:first-child{grid-column:1/-1}}
+  ${tnCSS}
+  ${lsdCSS}
+  ${fundraisingCSS}
+  ${agendaCSS}
+  ${spotlightBannerCSS}
+  .alumni-home :is(.tn-studio-teaser,.lsd-teaser){position:relative;isolation:isolate;cursor:pointer}
+  .alumni-home :is(.tn-tease-btn,.lsd-teaser .lsd-action){position:static}
+  .alumni-home :is(.tn-tease-btn,.lsd-teaser .lsd-action)::after{content:"";position:absolute;inset:0;z-index:2}
+  .alumni-home :is(.tn-studio-teaser,.lsd-teaser):focus-within{outline:2px solid var(--brick-fired);outline-offset:3px}
+
   ${mobileNavCSS}
   ${memorialCSS}
+  ${galaxyCSS}
+  ${reunionBrandCSS}
   .profile-picture-editor{display:flex;align-items:center;gap:1rem}.profile-picture-editor [data-portrait-preview]{width:92px;flex:0 0 92px;aspect-ratio:1}.profile-picture-editor [data-portrait-preview] img,.profile-picture-editor [data-portrait-preview] .initials{width:100%;height:100%;aspect-ratio:1;border-radius:50%;object-fit:cover;background:var(--tint);display:grid;place-items:center;font-size:1.7rem}.profile-photo-change{display:block;margin:.5rem 0}.profile-picture-editor p{margin:0 0 .5rem}.profile-picture-editor input{max-width:100%}@media(max-width:420px){.profile-picture-editor{align-items:flex-start}.profile-picture-editor [data-portrait-preview]{width:70px;flex-basis:70px}}
   `;
 // FNV-1a over the stylesheet: any style change produces a new URL, so immutable caching is safe.
@@ -201,23 +245,23 @@ export const siteCSSVersion = (() => {
   return a.toString(36)+b.toString(36);
 })();
 export const siteStylesheet = '/styles/site-'+siteCSSVersion+'.css';
-export function render(title,body,member,{home=false,active=null}={}) {
+export function render(title,body,member,{home=false,active=null,features,sharePreview}={}) {
   const sectionOf = {Memories:'/memories',Classmates:'/people','December reunion':'/reunion',Gallery:'/gallery',Notifications:'/notifications',WhatsApp:'/wa/','WhatsApp Insights':'/wa/','Edit profile':'/people'};
   const current = active || (title===reunionTitle ? '/' : sectionOf[title]);
-  const menu=navigationLinks(current);
+  const menu=navigationLinks(current,features);
   const slug = current==='/' ? 'home' : current ? current.slice(1).replace(/\/$/,'')||'other' : 'other';
   const banded = ['memories','people','gallery'].includes(slug);
-  const footer = member ? `<footer class="site-footer"><div><div class="footer-brand"><p class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</p>
-    <p><span>IIM Ahmedabad · PGP 2004–06</span><span class="footer-tagline">Twenty years on</span></p></div>
+  const footer = member ? `<footer class="site-footer"><div><div class="footer-brand">${reunionLogo("footer-emblem","lazy")}<div><p class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</p>
+    <p><span>IIM Ahmedabad · PGP 2004–06</span><span class="footer-tagline">26–28 December 2026 · Jaipur</span></p></div></div>
     <div class="footer-controls">${themeSwitch('footer-theme')}</div></div></footer>` : '';
-  const nav=member?`<nav aria-label="Main navigation"><details class="mobile-menu"><summary aria-label="Menu"><span class="menu-glyph" aria-hidden="true"></span></summary><div>${menu}</div></details><div class="desktop-menu">${menu}</div>
+  const nav=member?`<nav aria-label="Main navigation"><details class="mobile-menu"><summary aria-label="Menu"><span class="menu-glyph" aria-hidden="true"></span></summary><div>${navigationLinks(current,features)}</div></details><div class="desktop-menu">${menu}</div>
     <a class="notification-bell" href="/notifications" aria-label="Notifications${member.unread?' ('+member.unread+' unread)':''}">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
       ${member.unread?`<span aria-hidden="true">${member.unread>99?'99+':member.unread}</span>`:''}</a>
     <details class="account"><summary aria-label="My profile menu">${portrait(member,false)}</summary>
       <div class="account-menu">${link('/people/'+member.id,'View profile')}
       ${member.role==='admin'?link('/admin','Admin View'):''}${themeSwitch('in-menu')}${form('/logout','','Log out')}</div></details></nav>`:'';
-  return new Response(`<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(title)} · IIMA ’06</title><link rel="icon" href="/campus/logo.png"><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>${shareMeta}<link rel="stylesheet" href="${siteStylesheet}"><body class="${home?'home ':''}${member?'member-site has-mobile-nav ':''}page-${slug}${banded?' page-band':''}"><header class="bar"><div class="mast"><a class="wordmark" href="/" aria-label="IIMA Class of 2006, home"><img src="/campus/logo.png" alt=""><span class="wm-iima">IIMA</span><span class="wm-class">Class of 2006</span></a>${nav}</div></header><main>${home?'':'<h1>'+e(title)+'</h1>'}${body}</main>${footer}${member?mobileNavigation(current):''}${member?'<script data-member="'+member.id+'" src="/social.js?v=27" defer></script>':''}</body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+  return new Response(`<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(title)} · IIMA ’06</title><link rel="icon" href="/campus/logo.png"><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>${shareMeta(sharePreview)}<link rel="stylesheet" href="${siteStylesheet}"><body class="${home?'home ':''}${member?'member-site has-mobile-nav ':''}page-${slug}${banded?' page-band':''}"><header class="bar"><div class="mast"><a class="wordmark" href="/" aria-label="IIMA Class of 2006, home"><img src="/campus/logo.png" alt=""><span class="wm-iima">IIMA</span><span class="wm-class">Class of 2006</span></a>${nav}</div></header><main>${home?'':'<h1>'+e(title)+'</h1>'}${body}</main>${footer}${member?mobileNavigation(current,features):''}${member?'<script data-member="'+member.id+'" src="/social.js?v=27" defer></script>':''}</body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 }
 export function whatsappRequirements(details, photos={}) {
   return [['dorm','Dorm number'],['nickname','Dorm name'],['city','Current city'],['life','Life, Lately'],['family','Family']]
@@ -319,13 +363,20 @@ export const page={
         button.disabled=false;
       }
     });`,
-  home(rows,next,key,me,meet={available:false},unlock=[],fresh=[],nudge=false,hasMemorial=false){
-    return `<div class="alumni-home"><section class="campus-hero"><div>
-      <p class="class-label">IIM Ahmedabad · Class of 2006</p><h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1>
+  home(rows,next,key,me,meet={available:false},unlock=[],fresh=[],nudge=false,hasMemorial=false,tnite="",literary="",fundraising="",galaxy="",spotlight=""){
+    return `<div class="alumni-home"><section class="campus-hero">
+      <div class="hero-art">${reunionArt}${countdown()?`<a class="seal-link" href="/reunion">${countdown()}</a>`:''}</div>
+      <div><p class="class-label">26–28 December 2026 · Taj Amer, Jaipur</p>
+      <h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1>
       <p class="hero-lede">Twenty years since LKP. Find your batchmates, trade the old stories, and see you in Jaipur.</p>
-      <div class="hero-actions"><a class="cta cta-primary" href="/compose" data-compose-open>Share a memory</a><a class="cta cta-quiet" href="/people/${me}">Edit profile</a></div>
-      </div>${countdown()?`<a class="seal-link" href="/reunion">${countdown()}</a>`:''}</section>
+      <div class="hero-actions"><a class="cta cta-primary" href="/reunion#reunion-agenda">View agenda</a><a class="cta cta-quiet" href="/compose" data-compose-open>Share a memory</a><a class="cta cta-link" href="/people/${me}">Edit profile</a></div>
+      </div></section>
+      ${spotlight}
+      ${tnite}
+      ${fundraising}
+      ${literary}
       ${nudge?`<p class="face-nudge"><a href="/people/${me}">Add a profile picture to be found in batch photos</a></p>`:''}
+      ${galaxy}
       <section class="home-classmates home-fresh" aria-labelledby="fresh-profiles-title"><div class="section-head"><h2 id="fresh-profiles-title">Freshly completed profiles</h2>${link('/people','See all')}</div>
         ${fresh.length?`<div class="fresh-browse"><span>Latest first · ${fresh.length} profiles</span><div><button type="button" data-fresh-step="-1" aria-label="Previous completed profiles" disabled>←</button><button type="button" data-fresh-step="1" aria-label="Next completed profiles">→</button></div></div><div class="people-grid" role="region" aria-label="Freshly completed profiles, newest first. Swipe or use the arrows to browse" data-fresh-strip tabindex="0">${fresh.map(row=>`<a class="person-tile" href="/people/${row.id}">${portrait(row,true,256)}<div>${classmate(row,row.city?[row.city]:[])}${row.completed_at||row.completion_basis==='observed'?`<small class="completed-label">${row.completed_at?completionLabel(row.completed_at):'Recently completed'}</small>`:''}</div></a>`).join('')}</div>`:'<p class="fresh-empty">Completed profiles will appear here. Be one of the first to share your story.</p>'}
       </section>
@@ -350,7 +401,14 @@ export const page={
     ${page.composeDialog(key)}`;},
   gallery(photos,memories=[],person=null){return `<div class="memory-nav">${link('/memories','Back to memories')}</div>${memoryBatch(person===null?memories:profileMemoryRows(memories,person))}${memoryDialog()}${photos.length?`<section class="panel"><h2>Profile and yearbook photos</h2><p>These are profile photos rather than posted memories.</p>${images(photos)}</section>`:''}`;},
   memoryCards, memoryTags, cardTags,
-  reunion(member,tracker,saved,directory,showSaved){
+  performanceList(acts){
+    return '<h1>T-Nite performance proposals</h1>'+ (acts.length ? acts.map(act=>
+      `<article><h2>${e(act.title)}</h2><p>Section ${e(act.section)} · Submitted by <a href="/people/${act.member}">${e(act.name)}</a> · ${e(act.performer)} · ${act.minutes?e(act.minutes)+' min':'Duration undecided'}</p>${act.notes?`<p>Setup: ${e(act.notes)}</p>`:''}</article>`).join('') : '<p>No proposals yet.</p>');
+  },
+  tniteVolunteers(entries){
+    return entries.length?entries.map(row=>`<article><h2><a href="/people/${row.id}">${e(row.name)}</a> · Section ${e(row.section)}</h2><p>${row.alumni} alumni · ${row.spouses} spouses · ${row.kids} kids</p>${row.note?`<p>${e(row.note)}</p>`:''}${row.ideaLines?.length?`<ul>${row.ideaLines.map(([k,v])=>`<li><b>${e(k)}:</b> ${e(v)}</li>`).join('')}</ul>`:''}</article>`).join(''):'<p>No volunteers yet.</p>';
+  },
+  reunion(member,tracker,saved,directory,showSaved,review=false,enabled=false,accepting=false,events=false){
     const values = reunionValues(tracker,saved);
     const party = partySummary(values.spouse,values.children);
     const missing = missingReunionDetails(values), missingDetails = missing.length>0;
@@ -358,7 +416,10 @@ export const page={
     const critical = 4 + (values.spouse==='1'?2:0) + 2*(Number(values.children)||0), done = critical-missing.length;
     const yesNo = [['','Choose an option'],['1','Yes'],['0','No']];
     const names = [['','Choose an option'],...Array.from({length:11},(_,i)=>[String(i),String(i)])];
-    const entries = rows => rows.map(([time,title,location])=>`<li><span>${e(time)}</span><div><strong>${e(title)}</strong>${location?`<small>${e(location)}</small>`:''}</div></li>`).join('');
+    const performances = enabled ? `<section class="reunion-section" id="t-nite"><p class="class-label">Four sections. One stage.</p><h2 class="tn-form-title">T-NITE Wars are back.</h2>
+      <p><a href="/tnite">See the section leaderboards</a></p>
+      ${tracker&&accepting?'<p><a class="cta" href="/tnite#tn-volunteer">Volunteer for T-NITE</a></p>':''}
+      ${review?'<p><a href="/tnite/volunteers">View section volunteers</a></p>':''}</section>` : '';
     const row = (key,label,value,options,type='text',prompt='') => {
       const shown=options && value ? options.find(([id])=>id===value)?.[1] : value;
       const control=options?select('value',label,options,value):input('value',label,value,`type="${type}" maxlength="120"${type==='number'?' min="0" max="25"':''}`);
@@ -377,6 +438,7 @@ export const page={
       <header class="reunion-cover"><p class="class-label">IIM Ahmedabad · Class of 2006</p>
         <h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1>
         <p>20-year reunion · 26–28 December 2026 · Taj Amer, Jaipur</p>
+        <div class="reunion-jumps"><a href="#reunion-agenda">View agenda</a>${events?.spotlight?'<a href="/spotlight">Spotlight Us</a>':''}${events?.poty?'<a href="/poty">POTY Awards</a>':''}</div>
         ${countdown()}
       </header>
       ${tracker?`<section class="reunion-confirmation" aria-label="Attendance confirmation">
@@ -385,13 +447,17 @@ export const page={
         <div class="reunion-progress"><progress max="${critical}" value="${done}" aria-label="Reunion details complete">${done} of ${critical}</progress><span class="registry">${done} of ${critical} key details complete</span></div>
         ${missingDetails?'<p class="reunion-missing">Your attendance details are missing some important information. Please help us complete this.</p>':''}<a href="#reunion-details" data-reunion-details-open>Review your reunion details</a>
       </section>`:''}
-      <section class="reunion-section" id="reunion-agenda"><h2>Reunion agenda</h2>
-        <div class="reunion-days">${agenda.map(([date,theme,iso,rows,parallel])=>`<details>
-          <summary><time datetime="${iso}">${e(date)}</time><span>${e(theme)}</span></summary>
-          <ol class="reunion-timeline">${entries(rows)}</ol>
-          ${parallel.length?`<h3>Activities for families and alumni</h3><ol class="reunion-timeline">${entries(parallel)}</ol>`:''}
-        </details>`).join('')}</div>
-      </section>
+      ${(!tracker||values.spouse!=='1'||Number(values.children)<2)? `<section class="reunion-section" id="memorabilia-sizes"><h2>${tracker?'Optional family T-shirts':'Memorabilia Kit – T-shirt Sizes'}</h2>
+        <p>${tracker?'Ordering T-shirts for family members who aren’t attending? Select their sizes below.':'If you are purchasing the reunion memorabilia kit separately, please provide your T-shirt sizes.'} All selections are optional and do not confirm an order.</p>
+        ${showSaved?'<p class="reunion-saved" role="status">Your T-shirt preferences are saved.</p>':''}
+        ${!tracker?group('Your T-shirt',row('merchShirt','Your T-shirt size',saved?.merch?.shirt)):''}
+        ${group('Optional add-ons',(!tracker||values.spouse!=='1'?row('merchSpouse','Spouse T-shirt',saved?.merch?.spouse,yesNo)+
+          (saved?.merch?.spouse==='1'?row('merchSpouseShirt','Spouse T-shirt size',saved?.merch?.spouseShirt):''):'')+
+          (!tracker||Number(values.children)<2?row('merchChildren','Number of kids’ T-shirts',saved?.merch?.children,[['','Choose an option'],['0','None'],['1','1 child'],['2','2 children']].filter(([n])=>!tracker||!n||Number(n)<=2-Number(values.children)))+
+          Array.from({length:Math.min(Number(saved?.merch?.children)||0,tracker?Math.max(0,2-Number(values.children)):2)},(_,i)=>row('merchKid'+i,'Child '+(i+1)+' T-shirt size',saved?.merch?.kids?.[i])).join(''):''))}
+      </section>`:''}
+      ${renderAgenda(e,{events,canVolunteer:Boolean(enabled && accepting && tracker)})}
+      ${performances}
       ${tracker?`<section class="reunion-section" id="reunion-details">
         <details class="reunion-details-panel"${missingDetails||showSaved?' open':''}><summary><h2>Your reunion details</h2><span>${missingDetails?missing.length+' details to complete':'Complete · review or edit'}</span></summary>
         ${missingDetails?'<p class="reunion-priority"><strong>Please complete the highlighted fields.</strong> The reunion team needs this information to plan for you and your guests.</p>':''}
@@ -435,7 +501,7 @@ export const page={
         return reunion?`<div class="reunion-catchup-card" style="min-width:0">${content}${row.catchup==='incoming'?meetForm('accept',row.id,next,'Confirm catch up','reunion-confirm-catchup',row.catchup_request):row.catchup==='outgoing'?'<small style="display:block;padding:.3rem .5rem">Awaiting their confirmation</small>':''}</div>`:content;
       }).join('')}`;
   },
-  person(row,status,details,photos,stories,me,pilot,composeKey,profilePhotos={},meet={available:false},faces=false,yearbook=null,isAdmin=false){
+  person(row,status,details,photos,stories,me,pilot,composeKey,profilePhotos={},meet={available:false},faces=false,yearbook=null,isAdmin=false,galaxy=''){
     const own = me === row.id;
     stories=profileMemoryRows(stories,row.id);
     const received = stories.filter(post=>post.author!==row.id);
@@ -527,9 +593,11 @@ export const page={
             }).join('')}</div></section>`:''}
           ${iimagesSection(row,yearbook,own,isAdmin)}
           ${own&&faces?`<p class="profile-section face-photos-link"><a href="/photos-of-you">Photos of you</a></p>`:''}
+          ${own?galaxy:''}
 
           ${entryKeys.length?`<section class="profile-section"><dl class="profile-entry">${entryKeys.map(entry).join('')}</dl></section>`:''}
           ${profileLinks.length?`<section class="profile-section"><h2>Selected links</h2><ul>${profileLinks.join('')}</ul></section>`:''}
+          ${row.literary||''}
           <section class="profile-section profile-memories"><div class="profile-section-head"><h2>Memories featuring ${own?'you':e((details.displayName||row.name).split(/\s+/)[0])}</h2>${own?'':`<a class="profile-primary" href="/compose?person=${row.id}" data-compose-open>Add a memory about this classmate</a>`}</div>
             ${received.length?memoryBatch(received):'<p class="profile-empty">No memories have been shared about this classmate yet.</p>'}
           </section>
@@ -563,9 +631,9 @@ export const page={
   topics(rows,q){return `<form method="get">${input('q','Find a memory topic',q)}<button>Search</button></form><p>${link('/compose','Create a topic and add a memory')}</p>`+list(rows.map(r=>link('/topics/'+r.id,r.title)+' '+badge(r.kind)),'No topics yet.');},
   topic(row,rows){return `${badge(row.kind)}<p>${link('/compose?topic='+row.id,'Add your memory')}</p>${memoryBatch(rows)}${memoryDialog()}${report('topic',row.id)}`;},
   composeDialog(key,selected=[]){return `<dialog class="memory-dialog compose-dialog" aria-label="Add a memory">${icon('close','Close','data-close')}<h2>Add a memory</h2>${page.compose(key,selected)}</dialog>`;},
-  compose(key,selected=[]){
+  compose(key,selected=[],next=''){
     const chip = ({value,label}) => `<span class="topic-chip">${field('about',value)}<span>${value.startsWith('person:')?'@':'#'}${e(label)}</span><button type="button" data-remove-topic aria-label="Remove ${e(label)}">×</button></span>`;
-    return form('/compose',field('id',key)+area('body','What do you remember?','','maxlength="4000" placeholder="Share a story or add a caption…"')+
+    return form('/compose',field('id',key)+(next?field('next',next):'')+area('body','What do you remember?','','maxlength="4000" placeholder="Share a story or add a caption…"')+
       `<label class="memory-file-picker">Add photos<input type="file" name="images" accept="image/jpeg,image/png" multiple></label>
       <div data-album-title hidden>${input('title','Album title','','maxlength="120"')}</div>
       <p data-cover-hint hidden>Tap a thumbnail to choose the album cover.</p>
@@ -583,13 +651,20 @@ export const page={
     const url='/posts/'+item.id;
     const isAlbum=photos.length>1;
     const caption=['Shared a yearbook photo.','Shared a photo.'].includes(item.body)?'':item.body;
-    const gallery=isAlbum?`<section aria-label="Album photos" class="album-panels personal-gallery-grid">${photos.map((photo,i)=>`<article class="album-photo-panel collage-card" data-post="${e(item.id)}" data-photo-scope="${e(photo.media)}" id="photo-${e(photo.media.replaceAll('/','-'))}">
-      <a data-album-photo href="/media/${e(photo.media)}"><img src="${mediaSrc(photo.media,480)}" srcset="${mediaSet(photo.media,[480,768,1200])}" sizes="(max-width:1000px) 48vw, 33vw" alt="${e(photo.caption||'Album photo '+(i+1))}" loading="${i<3?'eager':'lazy'}" ${i===0?'fetchpriority="high"':''} decoding="async"></a>
+    const gallery=isAlbum?`<section aria-label="Album photos" class="album-panels post-album-grid">${photos.map((photo,i)=>`<article class="album-photo-panel collage-card" data-post="${e(item.id)}" data-photo-scope="${e(photo.media)}" id="photo-${e(photo.media.replaceAll('/','-'))}">
+      <a data-album-photo href="/media/${e(photo.media)}"><img src="${mediaSrc(photo.media,768)}" srcset="${mediaSet(photo.media,[480,768,1200])}" sizes="(max-width: 640px) calc(100vw - 3rem), (max-width: 1140px) calc(50vw - 3rem), min(31vw, 390px)" alt="${e(photo.caption||'Album photo '+(i+1))}" loading="${i<3?'eager':'lazy'}" ${i===0?'fetchpriority="high"':''} decoding="async"></a>
       <div class="album-photo-footer"><span>Photo ${i+1} of ${photos.length}</span>${photo.caption?`<p>${e(photo.caption)}</p>`:''}
         <div data-memory-tags>${memoryTags(photo)}</div>${notMe(photo,me)}${tagControls('this photo')}</div></article>`).join('')}</section>
-      <dialog class="memory-dialog album-viewer" aria-label="Album photo">${icon('close','Close','data-close')}<img alt="" sizes="100vw"><div><button type="button" data-album-prev>Previous</button><span role="status"></span><button type="button" data-album-next>Next</button></div><p><a data-album-original target="_blank" rel="noopener">Open full-size original</a></p></dialog>`:photos.map(photo=>`<section data-post="${e(item.id)}" data-photo-scope="${e(photo.media)}" id="photo-${e(photo.media.replaceAll('/','-'))}" class="album-photo-panel">${images([photo])}<div data-memory-tags>${memoryTags(photo)}</div>${notMe(photo,me)}${tagControls('this photo')}</section>`).join('');
+      <dialog class="memory-dialog album-viewer" aria-label="Album photo">${icon('close','Close','data-close')}<img alt="" sizes="100vw"><div><button type="button" data-album-prev>Previous</button><span role="status"></span><button type="button" data-album-next>Next</button></div><p><a data-album-original target="_blank" rel="noopener">Open full-size original</a></p></dialog>`:photos.map(photo=>`<section data-post="${e(item.id)}" data-photo-scope="${e(photo.media)}" id="photo-${e(photo.media.replaceAll('/','-'))}" class="album-photo-panel memory-single-panel">
+      <figure class="memory-single-photo">
+        <a data-album-photo href="/media/${e(photo.media)}" aria-label="Enlarge memory photo"><img src="${mediaSrc(photo.media,768)}" srcset="${mediaSet(photo.media,[480,768,1200])}" sizes="(max-width: 640px) calc(100vw - 3rem), min(85vw, 62rem)" fetchpriority="high" decoding="async" alt="${e(photo.caption||'Batch photo')}"></a>
+        <figcaption>${photo.caption?`<span>${e(photo.caption)}</span>`:''}<a href="/media/${e(photo.media)}" target="_blank" rel="noopener">Open full-size original ↗</a></figcaption>
+      </figure>
+      <div data-memory-tags>${memoryTags(photo)}</div>${notMe(photo,me)}${tagControls('this photo')}</section>
+      <dialog class="memory-dialog album-viewer memory-single-viewer" aria-label="Memory photo">${icon('close','Close','data-close')}<img alt="" sizes="100vw"><div hidden><button type="button" data-album-prev hidden>Previous</button><span role="status"></span><button type="button" data-album-next hidden>Next</button></div><p><a data-album-original target="_blank" rel="noopener">Open full-size original</a></p></dialog>`).join('');
     return `<article class="memory-detail" data-post="${e(item.id)}">${memoryAuthor(item)}${caption?`<p class="story">${e(caption)}</p>`:''}
       ${item.author===me&&photos.length&&!item.origin?`<p>${link(url+'/album','Edit album')}</p>`:''}
+      ${memoryVideo(item,'metadata')}
       ${isAlbum?`<p>${photos.length} photos</p>`:gallery}
       <div data-memory-tags>${memoryTags(item)}</div>${tagControls(isAlbum?'the album':'this memory')}
       ${action(url,'like',item.liked?'Unlike':'Like',{liked:item.liked?0:1})} ${badge(item.likes+' likes')}</article>${isAlbum?gallery:''}`+
@@ -623,9 +698,10 @@ export const page={
           const where=n.source==='tagged'?` <a href="${mediaSrc(n.object_key,480)}">view</a>`:'';
           return `<tr><td>${link('/people/'+n.member,n.name)}</td><td>${e(what)}${where}</td><td>${Number(n.agreement).toFixed(2)}</td></tr>`;}).join('')}</tbody></table>`:''}`;
   },
-  photosOfYou(list,removed=0){
-    if(!list.length)return (removed>0?`<p role="status">Removed ${removed} ${removed===1?'tag':'tags'} from your gallery.</p>`:'')+'<p class="sub">No photos of you yet. When batchmates share photos you’re in, they’ll appear here.</p>';
-    return `<section class="personal-gallery" data-personal-gallery><div class="personal-gallery-intro"><div><p class="personal-gallery-count">${list.length} ${list.length===1?'photo':'photos'} of you</p><p>Tap a photo to browse your memories in full size.</p></div></div>
+  photosOfYou(list,removed=0,galaxy=false){
+    const galaxyLink=galaxy?'<p class="galaxy-link"><a href="/galaxy">Who were you always photographed with?</a></p>':'';
+    if(!list.length)return galaxyLink+(removed>0?`<p role="status">Removed ${removed} ${removed===1?'tag':'tags'} from your gallery.</p>`:'')+'<p class="sub">No photos of you yet. When batchmates share photos you’re in, they’ll appear here.</p>';
+    return `${galaxyLink}<section class="personal-gallery" data-personal-gallery><div class="personal-gallery-intro"><div><p class="personal-gallery-count">${list.length} ${list.length===1?'photo':'photos'} of you</p><p>Tap a photo to browse your memories in full size.</p></div></div>
       ${removed>0?`<p class="personal-gallery-feedback" role="status">Removed ${removed} ${removed===1?'tag':'tags'} from your gallery.</p>`:''}
       <form action="/faces/gallery-remove" method="post" data-gallery-form><div class="personal-gallery-toolbar"><p>Notice images in which you are not there? Select them and remove them.</p><div class="gallery-actions"><button type="button" data-gallery-group aria-pressed="false">By album</button><button type="button" data-gallery-select>Select photos</button><button type="button" data-gallery-cancel hidden>Cancel</button><button type="submit" data-gallery-remove hidden disabled>Remove selected</button></div><span class="gallery-selection-status" aria-live="polite"></span></div>
       <div class="personal-gallery-grid">${list.map((p,i)=>`<figure class="personal-gallery-photo" data-source-post="${e(p.post)}"><a data-album-photo data-album-label="${e(p.album_title||'')}" data-uploader="${e(p.uploader_name||'A batchmate')}" data-memory-href="/posts/${e(p.post)}" href="/media/${e(p.media)}"><img src="${mediaSrc(p.media,768)}" srcset="${mediaSrc(p.media,480)} 480w, ${mediaSrc(p.media,768)} 768w, ${mediaSrc(p.media,1200)} 1200w" sizes="(max-width:600px) 48vw, (max-width:1000px) 48vw, 33vw" alt="Photo ${i+1} of you" loading="lazy" decoding="async"></a><figcaption class="gallery-source"><strong>${e(p.album_title?'From: '+p.album_title:'From a batch memory')}</strong><div class="gallery-source-meta"><span>Uploaded by ${e(p.uploader_name||'A batchmate')}</span><a href="/posts/${e(p.post)}">${p.album_title?'View album':'View memory'} ↗</a></div></figcaption><label class="gallery-selection" hidden><input type="checkbox" name="media" value="${e(p.media)}" aria-label="Select photo ${i+1}"><span aria-hidden="true">✓</span></label></figure>`).join('')}</div></form>
@@ -674,7 +750,7 @@ export const page={
       <h2>Recent activity (IST)</h2>${list(events.map(r=>e(time.format(r.occurred))+' · '+e(r.name||'Anonymous')+' · '+e(labels[r.event])+' · '+e(r.path)),'No activity yet.')}
       ${next?'<p>The export includes a link to the next batch of events.</p>':''}`;
   },
-  adminSummary(coverage,attendees){
+  adminSummary(coverage,attendees,events=false){
     const stats=[
       ['Yearbook submissions',coverage.filter(r=>r.submitted).length,coverage.length],
       ['Profile details saved on this site',coverage.filter(r=>r.edited).length,coverage.length],
@@ -686,18 +762,36 @@ export const page={
     const yes=value=>value?'Yes':'Missing';
     const table=(head,rows)=>`<div class="admin-table-wrap"><table class="admin-table"><thead><tr>${head.map(label=>`<th scope="col">${e(label)}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(([person,...cells])=>`<tr><th scope="row">${link('/people/'+person.id,person.name)}</th>${cells.map(value=>`<td>${e(value)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-    return `<p>${link('/admin?view=tools','Admin tools')} · ${link('/admin/analytics','Site analytics')} · ${link('/admin/memory-walls','Memory Wall Studio')} · ${link('/admin/export?kind=reunion','Download attendee logistics')}</p>
+    return `<p>${link('/admin?view=tools','Admin tools')} · ${link('/admin/analytics','Site analytics')} · ${events?link('/spotlight/admin','Spotlight Us')+' · '+link('/poty/host','POTY host')+' · ':''}${link('/admin/memory-walls','Memory Wall Studio')} · ${link('/admin/image-orientation','Image Orientation')} · ${link('/admin/export?kind=reunion','Download attendee logistics (Excel)')}</p>
       <div class="admin-stats">${stats.map(([label,number,total])=>`<div><strong>${number} / ${total}</strong><span>${e(label)}</span></div>`).join('')}</div>
       <h2>Confirmed attendees</h2><p>See which critical details are missing, including sizes for everyone in the party.</p>
-      ${table(['Classmate','Details saved','Missing critical details'],attendees.map(row=>[row,row.saved?'Yes':'Tracker only',row.missing.join(', ')||'Complete']))}
+      <section id="reunion-reminders">
+      <div style="display:flex;flex-wrap:wrap;align-items:end;gap:.8rem;margin:1rem 0">
+        <label>Reunion Details<select data-filter><option value="all">All attendees (${attendees.length})</option><option value="pending">Not completed (${attendees.filter(r=>r.missing.length).length})</option><option value="complete">Completed (${attendees.filter(r=>!r.missing.length).length})</option></select></label>
+        <label class="check"><input type="checkbox" data-select-all> Select all incomplete shown</label>
+        <span data-count role="status"></span><button type="button" data-open disabled>Send reminder</button>
+      </div>
+      <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Select</th><th>Classmate</th><th>Details saved</th><th>Missing critical details</th></tr></thead><tbody>
+      ${attendees.map(row=>`<tr data-reunion-status="${row.missing.length?'pending':'complete'}"><td><input type="checkbox" value="${row.id}" data-name="${e(row.name)}" aria-label="Select ${e(row.name)}"${row.missing.length?'':' disabled'}></td><th scope="row">${link('/people/'+row.id,row.name)}</th><td>${row.saved?'Yes':'Tracker only'}</td><td>${e(row.missing.join(', ')||'Complete')}</td></tr>`).join('')}
+      </tbody></table></div>
+      <dialog aria-label="Reunion reminder composer" class="reunion-reminder-dialog" style="padding:1.2rem;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:12px;width:min(680px,92vw);max-height:90dvh;overflow:auto">
+        <h2>Send reunion reminder</h2><p data-progress role="status" style="overflow-wrap:anywhere"></p>
+        ${input('subject','Subject',reminderSubject,'maxlength="180"')}
+        ${area('message','Email message',reminderBody,'maxlength="6000" rows="14"')}
+        <p>Use {{firstName}} or {{name}} to personalize each email. Each person receives a separate email.</p>
+        <details><summary>Preview first recipient</summary><pre data-preview style="white-space:pre-wrap;font:inherit"></pre></details>
+        <ul data-results aria-live="polite"></ul>
+        <div style="display:flex;flex-wrap:wrap;gap:.5rem"><button type="button" data-send>Send</button><button type="button" data-cancel>Cancel</button></div>
+      </dialog><script src="/admin/reunion-reminder.js?v=2" defer></script>
+      </section>
       <h2>Classmate profiles</h2>
       ${table(['Classmate','Yearbook submitted','Profile details saved','Photo','Enriched information'],coverage.map(row=>[row,yes(row.submitted),yes(row.edited),yes(row.portrait||row.has_photos),yes(row.enriched)]))}`;
   },
   admin(reports,seeds,topics,memories){const actions=['invite','revoke','approve-seed','hold-seed','resolve-report','hide-post','restore-post','hide-comment','restore-comment','rename-topic','hide-topic','merge-topic','publish-memory','iimages-hide','iimages-show'];
-    return `<p>${link('/admin','Back to summary')} · ${link('/admin/analytics','Site analytics')} · ${link('/admin/faces','Face tagging')}</p><h2>Reports</h2>${list(reports.map(r=>`<strong>${e(r.target_type)} ${e(r.target)}</strong><br>${e(r.reason)}<br>Report ID ${e(r.id)}`),'No open reports.')}
+    return `<p>${link('/admin','Back to summary')} · ${link('/admin/analytics','Site analytics')} · ${link('/admin/faces','Face tagging')} · ${link('/admin/image-orientation','Image Orientation')}</p><h2>Reports</h2>${list(reports.map(r=>`<strong>${e(r.target_type)} ${e(r.target)}</strong><br>${e(r.reason)}<br>Report ID ${e(r.id)}`),'No open reports.')}
       <h2>Take action</h2>${form('/admin',select('action','Action',actions.map(a=>[a,a.replaceAll('-',' ')]))+input('target','Target ID','','required')+
       input('reason','Reason','','required')+input('into','Merge destination topic ID')+input('title','New topic title'),'Apply action')}
-      <h2>Reunion tracker</h2><p>${link('/admin/export?kind=reunion','Download attendee logistics')}</p>${form('/admin',field('action','attendance-preview')+area('rsvp','CSV with roster_id,status (attending, declined, unknown)','','required'),'Preview import')}
+      <h2>Reunion tracker</h2><p>${link('/admin/export?kind=reunion','Download attendee logistics (Excel)')}</p>${form('/admin',field('action','attendance-preview')+area('rsvp','CSV with roster_id,status (attending, declined, unknown)','','required'),'Preview import')}
       <p>${link('/admin/export','Submission data')} · ${link('/admin/export?kind=pending','Pending contact data')}</p>
       <details><summary>Yearbook memories awaiting publication</summary>${list(memories.map(m=>e(m.name)+' · '+e(m.id)),'No pending memories.')}</details>
       <details><summary>Profile seeds</summary>${list(seeds.map(s=>`${link('/people/'+s.roster_id,s.name)} · ${e(s.roster_id)} · ${e(s.review_status)}`),'No seeds.')}</details>
@@ -706,7 +800,7 @@ export const page={
   attendancePreview(rows,csv){return `<p>${rows.length} RSVP updates.</p>${list(rows.map(r=>e(r.join(' · '))),'')}${form('/admin',field('action','attendance-apply')+field('rsvp',csv),'Apply import')}`;}
 };
 
-export function signIn({ selected, maskedEmail, next, mailHelp, feedback }) {
+export function signIn({ selected, maskedEmail, next, mailHelp, feedback, sharePreview, demo=false }) {
   const selection = selected ? `
     <div class="selection">
       <strong>${e(selected.name)}</strong>
@@ -721,10 +815,10 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback }) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${e(shareTitle)}</title>
+  <title>${e(sharePreview?.title||shareTitle)}</title>
   <link rel="icon" href="/campus/logo.png">
   <link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>
-  ${shareMeta}
+  ${shareMeta(sharePreview)}
   <style>
     ${fontFaces}
     ${tokens}
@@ -734,14 +828,18 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback }) {
     a { color:var(--accent); text-decoration:none }
     a:hover { text-decoration:underline }
     :focus-visible { outline:2px solid var(--brick-fired); outline-offset:2px }
-    .shell { background:linear-gradient(90deg,#1c1816e6,#1c181670),url('/campus/arches.webp') center/cover; background-color:var(--night) }
+    .shell { background:linear-gradient(110deg,#faf5e9f5,#faf5e9c9),url('/campus/arches.webp') center/cover; min-height:100svh }
+    :root[data-theme=dark] .shell { background-image:linear-gradient(110deg,#071b2aeb,#0e2f45c9),url('/campus/arches.webp') }
     .masthead { min-height:47px; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:5px clamp(16px,5vw,64px); position:sticky; top:0; z-index:3; background:var(--paper); border-bottom:3px solid var(--brick) }
     .brand { display:flex; align-items:center; gap:10px; color:var(--ink); font:700 1.05rem var(--serif) }
     .brand small { font:600 .72rem var(--sans); letter-spacing:.12em; text-transform:uppercase; color:var(--muted); padding-left:.6rem; border-left:1px solid var(--concrete) }
     .mark { width:29px; height:29px; object-fit:contain; mix-blend-mode:multiply }
     .sign-in-campus { min-height:calc(100svh - 47px); display:grid; align-items:center; padding:clamp(24px,7vw,100px) clamp(16px,7vw,100px) }
     .layout { width:min(1120px,100%); margin:auto; display:grid; grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr); align-items:center; gap:clamp(20px,5vw,74px) }
-    .intro { color:#fff3e3 }
+    .intro { text-align:center }
+    .intro .reunion-title { justify-content:center; font-size:clamp(1.9rem,3.4vw,3.3rem); margin-top:1.25rem }
+    .intro .eyebrow { color:var(--brick); font:700 clamp(.75rem,1.3vw,.95rem)/1.5 var(--sans); margin:.8rem 0 0; letter-spacing:.12em }
+    :root[data-theme=dark] .intro .eyebrow { color:#e4c08a }
     h1,h2 { margin:0; line-height:1.08 }
     html { font-synthesis:none; font-optical-sizing:auto }
     .reunion-title { font:700 clamp(2.8rem,6.7vw,6rem)/1 var(--serif); letter-spacing:-.018em; display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .24em }
@@ -751,7 +849,12 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback }) {
     :root[data-theme=dark] .mark { mix-blend-mode:normal; background:#fffcf6; border-radius:50%; padding:2px }
     :root[data-theme=dark] .card { box-shadow:0 18px 50px #00000080 }
     .eyebrow { margin:0 0 .6rem; font:500 .75rem var(--mono); letter-spacing:.08em; text-transform:uppercase; color:#f3e4dc }
-    .card { background:var(--paper); border:1px solid var(--line); border-top:3px solid var(--brick); border-radius:50% 50% var(--r) var(--r)/28px 28px var(--r) var(--r); padding-top:clamp(28px,4vw,44px)!important; padding:clamp(18px,3vw,35px); box-shadow:0 18px 50px #1c181650 }
+    .card { background:var(--paper); border:1px solid var(--line); border-top:4px solid var(--brick-fired); border-radius:var(--r); padding:clamp(20px,3vw,40px); box-shadow:0 18px 50px #0e2f4524; min-width:0 }
+    .card h2 { color:var(--brick) }
+    .card button { color:var(--on-brick); width:100% }
+    .card .instructions { font-size:1rem }
+    .theme-switch button { min-height:36px; white-space:nowrap }
+    .theme-switch button:hover { background:var(--tint) }
     h2 { font:650 clamp(1.6rem,3vw,2.1rem)/1.1 var(--serif); letter-spacing:-.015em }
     p { margin:.65rem 0 }
     .instructions,.help,.selection p { color:var(--muted); font-size:.92rem }
@@ -773,9 +876,17 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback }) {
     @media(max-width:750px) {
       .masthead { min-height:44px }
       .sign-in-campus { min-height:calc(100svh - 44px); align-items:start; padding:1rem .85rem }
-      .layout { grid-template-columns:1fr; margin:0 auto; gap:.85rem }
+      .layout { grid-template-columns:minmax(0,1fr); gap:1rem; width:min(470px,100%); margin:0 auto }
+      .intro .reunion-art { max-width:clamp(242px,40svh,365px) }
+      .intro .reunion-title { margin-top:.8rem; font-size:clamp(1.6rem,7vw,2rem) }
+      .intro .eyebrow { margin-top:.45rem; letter-spacing:.08em }
+      .masthead { padding:6px 12px; gap:6px }
+      .brand { gap:6px }
+      .brand small { font-size:.65rem; letter-spacing:.06em; padding-left:.4rem }
       .reunion-title { font-size:clamp(1.9rem,8vw,3.4rem) }
     }
+    @media(max-width:350px){.brand small{display:none}}
+    ${reunionBrandCSS}
   </style>
 </head>
 <body>
@@ -786,8 +897,12 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback }) {
     </header>
     <main class="sign-in-campus">
       <div class="layout">
-        <div class="intro"><p class="eyebrow">IIM Ahmedabad · PGP 2004–06</p><h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1></div>
+        <div class="intro">${reunionArt}<h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1><p class="eyebrow">26–28 December 2026 · Taj Amer, Jaipur</p></div>
         <section class="card" aria-labelledby="sign-in-title">
+          ${demo?`<h2 id="sign-in-title">Reunion preview</h2>
+          <p class="instructions">Explore the agenda and try Spotlight Us with fictional classmates. Everything you add stays in this preview.</p>
+          ${form('/preview-demo',field('member','2'),'Enter as a classmate')}
+          <div style="margin-top:.75rem">${form('/preview-demo',field('member','1'),'Enter as an organiser')}</div>`:`
           <h2 id="sign-in-title">Sign in</h2>
           ${!selected&&feedback?`<p role="status" class="help">${e(feedback)}</p>`:''}
           <p class="instructions">Find your name and we’ll send a sign-in link to your email on the batch roster.</p>
@@ -797,7 +912,7 @@ export function signIn({ selected, maskedEmail, next, mailHelp, feedback }) {
             <input id="name-search" type="search" autocomplete="off" placeholder="Start typing your name" data-next="${e(next)}">
           </div>
           <ul id="name-results" aria-live="polite"></ul>
-          ${selection}
+          ${selection}`}
 
         </section>
       </div>

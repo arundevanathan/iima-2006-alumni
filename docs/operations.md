@@ -197,6 +197,15 @@ has one face and nobody else is tagged, it can be their hand-tagged face referen
 an album does not say which photo. Removing such a photo from "Photos of you" records it as `removed` in `face_matches`
 and leaves the memory's tag alone. Existing memory tags are picked up as references by the next **Scan all photos now**.
 
+**Turning new photos upright.** Just before a memory photo's first face scan, and before a new portrait, Then or Now
+photo is first used as a reference, the same container's `/orientation` check looks at it. If it is confident that the photo is
+sideways or upside down (`candidate`), a turned copy is stored under the old key plus `-rot90`, `-rot180` or `-rot270`, the
+photo is pointed at it, and the faces are read from the copy. Only the orientation tag changes; the picture is not
+re-encoded. Uncertain photos (no clear faces) are left alone, and so are photos scanned before this was added. The original
+is kept until the member replaces a profile photo. To put a memory photo back: set `uploads.object_key` to the key without
+the `-rot…` ending and delete its `face_scans` row; it is not turned again while the turned copy exists. For a profile photo,
+set `profile_fields.value` the same way and set `face_prefs.ref_tried` to NULL. This follows `FACE_TAGGING`: off means no check.
+
 **Scan all photos now** on `/admin/faces` runs the same batch at once, with up to 5,000 photos and reference rebuilds
 for everyone who needs one (each 15-minute batch takes 100 people at a time). The finish job re-matches everyone rebuilt
 in the last hour, up to 600 per run.
@@ -269,3 +278,73 @@ Re-running the import updates text and photos but never touches `hidden`, so own
 An admin can do the same from the profile (the small Admin control) or the admin action list, with a reason; both are
 written to `audit`. A hidden entry and its photo (`/media/iimages/<id>`) are served only to the owner and admins.
 Until migration 0022 has run, profiles simply show no section.
+
+## Who did I hang with? (`/galaxy`)
+
+Design: `docs/superpowers/specs/2026-12-10-who-did-i-hang-with-design.md`.
+
+- **Switch:** `GALAXY` variable: `off` (default when unset), `admin` (admins only), `on` (everyone). Set it in the
+  Cloudflare dashboard; `keep_vars = true` keeps it across deploys. No migration and no new binding.
+- **Data:** one JSON object in R2 (`MEDIA`) at `galaxy/current.json`, rebuilt by the cron (`*/15`) and by the face
+  run's finish job, only when tags, people or portraits changed and the last save is at least 4 minutes old. At
+  most 192 writes a day; no D1 writes. CPU per changed run (about 280 people): roughly 0.3 s when only tags changed,
+  about 2 s when someone new appears or on the very first run; well inside the cron's limit. Pages reuse a parsed
+  copy for up to a minute. Deleting the object is safe: the next run rebuilds it from scratch (the
+  layout then starts fresh).
+- **Pages:** `/galaxy` (your galaxy), `/galaxy/<id>`, `/galaxy/<id>.json` (one galaxy's spiral, fetched by the map),
+  `/galaxy/<a>/with/<b>` (their photos together). All are signed-in only and hidden when `GALAXY` hides them.
+- **Admin:** `/admin/faces` has a "Who did I hang with?" section: when it was computed, people, pairs, groups,
+  the softmax temperature, who appears in the most top-5 lists, the three N×N CSV downloads
+  (`/admin/galaxy.csv?kind=photos|raw|share`) and "Recompute galaxy now".
+- **Ranking input:** `GALAXY_INPUT` in `galaxy.mjs` is `raw`. If the top-5 list on the admin page shows one or two
+  people at the top of nearly everyone's list only because they are in most photos, change it to `affinity`.
+- **Rollout:** deploy with `GALAXY=admin`; press "Recompute galaxy now"; look at a dozen galaxies and the top-5
+  list; then set `GALAXY=on`.
+
+## Machate Raho and Spotlight Us
+
+The programme in `agenda.mjs` is a snapshot of the 26–28 December 2026 itinerary checked against the v2 PDF. Update both the programme and download when timings change. Never publish the tracker or its operational columns.
+
+Apply `migrations/0041_spotlight.sql` then `migrations/0042_reunion_events.sql` then `migrations/0043_reunion_launch.sql` and `migrations/0044_poty_prepared.sql` to the target D1 database. Copy these six event files from the isolated preview's R2 prefix `machate-raho-2026/` to the same prefix in the target bucket.
+
+- `machate-raho.webp` is the public mark used at sign-in.
+- `spotlight-fitness.webp`, `spotlight-arts.webp`, `spotlight-impact.webp` and `spotlight-passion.webp` are the restricted topic illustrations.
+- `agenda-v2.pdf` is the original three-page file served to members at `/reunion/agenda.pdf`.
+
+Keep demo data and preview configuration isolated. The Machate Raho preview uses its own D1 and R2 bindings, a preview invitation and the existing demo switch with `MACHATE_PREVIEW=1`. Production keeps the existing theme preference and normal email sign-in.
+
+### Organiser review and launch
+
+Share `/reunion/review` with the organisers. They use normal sign-in. During review both sections require a row in `reunion_event_access`. Only hosts can see the samples, use POTY host and projector controls, or publish either section. Site administrators have no bypass. The Spotlight CSV requires both host and administrator access.
+
+The four fictional Spotlight examples and populated POTY previews are rendered without inserting data. Changes on the POTY sample screens stay on the device and disappear on reload. Make lasting award list edits at `/poty/host`. All submissions and votes made in the private trial are disposable.
+
+Use **Reset test data & go live** for one section at a time. Check the trial counts and confirm. POTY defaults to host-prepared ballots. Optionally open nominations immediately for active individual and pair awards without preloaded names. The first launch commits the reset and audience change together. Spotlight clears trial lines. POTY clears trial nominations, votes, shortlists, locked figures and results, preserving the edited award list and archived items. The section then appears for signed-in classmates and its review card shows the batch link and WhatsApp share option. The other section does not change.
+
+Keep the launch rows in `reunion_launch` permanently. Each primary key prevents a second reset of that section. The migration alone does not launch either section.
+
+### Running POTY Awards
+
+For the 60-second format, open `/poty/host` and add nominees to each draft. The shortlist needs at least two distinct people or pairs. Host-prepared names are part of the award setup and survive launch. The fictional data on `/poty/demo` never enters the slate. Ask the batch to sign in and keep `/poty` open. Start each vote from the host page. The server stops accepting votes after 60 seconds. The next status check seals the result. Reveal it on cue or restart an empty poll.
+
+To invite nominations from the batch instead, leave the nominee list empty. On `/poty/host` edit, add or archive drafts before opening individual awards or all nomination awards. Opening an award never changes site access. The participants at `/poty` nominate one person or one pair per award and can replace or withdraw the nomination until shortlisting. Reasons are for hosts. Select at least two nominees for a live vote. There is only one live vote at a time. People can change their vote until the timer expires. The host can return an empty poll to shortlisting. Check the sealed result and reveal it separately. Ties share the award.
+
+Open `/poty/stage` on the projector. The stage follows the current vote and latest result, polling every five seconds. It shows turnout and keeps the tally hidden until reveal. The dorm competitions freeze the current confirmed alumni count or share of each dorm when locked. Counts exclude family guests, unknown dorms and the memorial entry. Record the winning T-Nite section from the judges separately.
+
+## Dear 2031 · Time capsule
+
+Share https://iima-class-of-2006.in/time-capsule (public prompts, then roster sign-in). No attendance gate.
+Each authenticated member can seal once. Drafts exist only in the open tab. Each entry has five optional
+answers and up to one 40 MiB attachment. Keep the two buckets private, without expiry or public domains.
+No D1 migration. Do not reuse a production binding in preview. Use separate empty R2 buckets for local tests.
+
+Each submission is an ordinary ZIP at letters/{numeric-roster-id}.zip in the private
+iima-2006-capsules bucket. The ZIP contains Dear-2031.txt in UTF-8 and optionally
+attachment.<extension>. No recovery key or special software is required. The site
+only displays a receipt after submission. Anyone with direct storage access can read
+the files, so restrict bucket access to organisers responsible for the archive.
+
+The first submission wins. A second copy is stored in iima-2006-capsules-backup.
+A repeat visit repairs an interrupted backup. Neither bucket should have a public
+domain or an expiry policy. Retain the roster ID mapping for the 2031 reunion.
+There is no automatic distribution or publication.

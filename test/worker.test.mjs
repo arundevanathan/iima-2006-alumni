@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { crc32 } from 'node:zlib';
 import { readdirSync, readFileSync } from 'node:fs';
 import worker from '../worker.mjs';
 import { profileMemoryRows } from '../views.mjs';
@@ -416,10 +417,17 @@ test('reunion gate, tracker prefill, saved details and private attendance',async
  html=await body(await call('/reunion?saved=1',attendee));
  assert.match(html,/Coming solo/);
  assert.match(html,/Your reunion details are saved/);
- const exported=await (await call('/admin/export?kind=reunion',admin)).json();
- assert.equal(exported[0].details.shirt,'XL');
- assert.equal(exported[0].details.spouseName,'');
- assert.deepEqual(exported[0].details.kids,[]);
+ const exported=await call('/admin/export?kind=reunion',admin);
+ assert.equal(exported.status,200);
+ assert.equal(exported.headers.get('content-type'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+ assert.equal(exported.headers.get('content-disposition'),'attachment; filename="attendee-logistics.xlsx"');
+ const workbook=Buffer.from(await exported.arrayBuffer());
+ assert.equal(workbook.readUInt32LE(0),0x04034b50);
+ const workbookXML=workbook.toString('utf8');
+ assert.ok(workbookXML.includes('<c r="C2" t="inlineStr"><is><t xml:space="preserve">XL</t>'));
+ assert.ok(workbookXML.includes('<c r="E2"/>'));
+ assert.ok(workbookXML.includes('<c r="H2"><v>0</v></c>'));
+ assert.ok(workbookXML.includes('<autoFilter ref="A1:G1"/>'));
  sqlite.exec('UPDATE members SET attendance_private=1 WHERE id=2');
  assert.doesNotMatch(await body(await call('/reunion',admin)),/href="\/people\/2"/);
  assert.match(await body(await call('/reunion',attendee)),/Edit Your T-shirt size/);
@@ -1445,4 +1453,147 @@ test('compose person associations survive D1 numeric binding for text and photo 
  const removed=await call('/posts/'+textId,tagged,{action:'unassociate'});assert.equal(removed.status,303);
  assert.ok(!(await body(await call('/people/2',tagged))).includes('data-post="'+textId+'"'));
  assert.ok((await body(await call('/people/2',tagged))).includes('data-post="'+photoId+'"'));
+});
+
+test('reunion reminder filters and composer, admin-only personalized sending, retries and eligibility',async(t)=>{
+ const {call,session,sqlite,env}=fixture();
+ const admin=await session(1,'aaaa'),member=await session(2,'bbbb');
+ sqlite.exec("INSERT INTO reunion_tracker VALUES(2,'attending',0,0,1),(1,'declined',0,0,1)");
+ const html=await body(await call('/admin',admin));
+ assert.match(html,/Not completed \(1\)/);
+ assert.match(html,/data-name="Test Classmate"/);
+ assert.match(html,/placing orders for T-shirts, memorabilia/);
+ assert.match(html,/\{\{firstName\}\}/);
+ assert.equal((await call('/admin/reunion-reminder.js',member)).status,404);
+ const input={member:'2',campaign:crypto.randomUUID(),subject:'Reminder {{name}}',message:'Hi {{firstName}}, please complete your details.'};
+ assert.equal((await call('/admin/reunion-reminder',member,input)).status,404);
+ env.RESEND_API_KEY='mock';env.MAIL_FROM='Admin <admin@example.test>';
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  calls.push({url,options,body:JSON.parse(options.body)});
+  return new Response(JSON.stringify({id:'mail-1'}),{status:200});
+ });
+ assert.equal((await call('/admin/reunion-reminder',admin,{...input,message:'No personalization'})).status,400);
+ env.PREVIEW_LABEL='Preview';
+ assert.equal((await call('/admin/reunion-reminder',admin,input)).status,503);
+ delete env.PREVIEW_LABEL;
+ assert.equal((await (await call('/admin/reunion-reminder',admin,{...input,member:'1'})).json()).status,'skipped');
+ assert.equal(calls.length,0);
+ assert.equal((await (await call('/admin/reunion-reminder',admin,input)).json()).status,'sent');
+ assert.deepEqual(calls[0].body.to,['classmate@example.test']);
+ assert.equal(calls[0].body.subject,'Reminder Test Classmate');
+ assert.equal(calls[0].body.text,'Hi Test, please complete your details.');
+ assert.match(calls[0].options.headers['Idempotency-Key'],/^reunion-reminder\//);
+ assert.equal((await (await call('/admin/reunion-reminder',admin,input)).json()).status,'sent');
+ assert.equal(calls.length,1);
+ await call('/reunion',member,{shirt:'M',spouse:'0',children:'0',bothNights:'1'});
+ assert.equal((await (await call('/admin/reunion-reminder',admin,{...input,campaign:crypto.randomUUID()})).json()).status,'skipped');
+ assert.equal(calls.length,1);
+ assert.match(await body(await call('/admin',admin)),/Completed \(1\)/);
+});
+
+test('memory wall downloads use saved slot numbers and require admin access',async()=>{
+ const {call,session,sqlite,env}=fixture();
+ const admin=await session(1,'aaaa'), member=await session(2,'bbbb');
+ const originals=new Map([
+  ['farewell.jpg',Buffer.from('first original')],
+  ['trip.png',Buffer.from('second original')],
+  ['portrait.jpg',Buffer.from('classmate original')],
+ ]);
+ const meta=key=>originals.has(key)?{size:originals.get(key).length,etag:key}:null;
+ env.MEDIA.head=async key=>meta(key);
+ env.MEDIA.get=async (key,options)=>meta(key)&&options?.onlyIf?.etagMatches===key
+  ? {...meta(key),body:new Blob([originals.get(key)]).stream()} : null;
+ sqlite.exec(`
+   INSERT INTO posts(id,author,body,created) VALUES ('farewell',1,'Convo 2006',0),('trip',2,'Recently uploaded',0),('hidden-wall-album',2,'Hidden',0);
+   UPDATE posts SET hidden=1 WHERE id='hidden-wall-album';
+   INSERT INTO uploads VALUES ('a',1,'farewell.jpg','image/jpeg','a-digest','','farewell',0),
+     ('b',2,'trip.png','image/png','b-digest','','trip',0),
+     ('hidden-photo',2,'hidden.png','image/png','hidden-digest','','hidden-wall-album',0);
+   INSERT INTO memory_albums VALUES ('trip','An unthemed album','b','["b"]'),
+     ('hidden-wall-album','Hidden album','hidden-photo','["hidden-photo"]');
+   INSERT INTO photo_tags(post,media,kind,target) VALUES ('farewell','post/a','person','2');
+   UPDATE profile_seeds SET review_status='approved' WHERE roster_id=2;
+   INSERT INTO profile_fields VALUES (1,'nowPhotoObject','unavailable.jpg'),(2,'nowPhotoObject','stale.jpg');
+   CREATE TABLE memory_wall_layout (id INTEGER PRIMARY KEY,revision INTEGER NOT NULL,payload TEXT NOT NULL);
+   INSERT INTO memory_wall_layout VALUES (1,4,'{"activities":[],"campus":[],"reunion":[]}');
+ `);
+ const download='/admin/memory-walls/';
+ for(const key of ['activities','campus','reunion','farewell','off-campus','people']){
+  const html=await body(await call('/admin/memory-walls?wall='+key,admin));
+  assert.equal((html.match(/href="\/admin\/memory-walls\?wall=/g)||[]).length,6);
+  assert.ok(html.includes('href="'+download+key+'.zip"'));
+  if(key==='farewell'){
+   const data=JSON.parse(html.match(/id="wall-data">([^<]+)/)[1]);
+   assert.deepEqual(data.photos.find(p=>p.id==='b'),{
+    id:'b',digest:'b-digest',album:'An unthemed album',albumId:'trip',uploader:2,people:[],
+   });
+   assert.ok(!data.photos.some(p=>p.id==='hidden-photo'));
+   assert.ok(!Object.values(data.initial).flat().includes('b'));
+  }
+ }
+ assert.equal((await call(download+'farewell.zip')).status,303);
+ assert.equal((await call(download+'farewell.zip',member)).status,404);
+ assert.equal((await call(download+'unknown.zip',admin)).status,404);
+ const prepare=env.DB.prepare;
+ env.DB.prepare=query=>query.startsWith('INSERT INTO memory_wall_layout') ? {
+  bind(...args){
+   return {run:async()=>({meta:sqlite.prepare(query).run(...args)})};
+  },
+ } : prepare(query);
+ const slots=Array(84).fill(null);
+ slots[2]='b';slots[4]='a';
+ const saved=await worker.fetch(new Request('https://test.example/admin/memory-wall-layout',{
+  method:'POST',headers:{Cookie:admin,Origin:'https://test.example','Content-Type':'application/json'},
+  body:JSON.stringify({key:'farewell',slots,revision:0}),
+ }),env);
+ assert.equal(saved.status,200);
+ assert.deepEqual(await saved.json(),{revision:1});
+
+ async function entries(response){
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('Content-Type'),'application/zip');
+  const zip=Buffer.from(await response.arrayBuffer());
+  const end=zip.length-22;
+  assert.equal(zip.readUInt32LE(end),0x06054b50);
+  const files=[];
+  let offset=zip.readUInt32LE(end+16);
+  for(let i=0;i<zip.readUInt16LE(end+10);i++){
+   assert.equal(zip.readUInt32LE(offset),0x02014b50);
+   const length=zip.readUInt16LE(offset+28);
+   const name=zip.toString('utf8',offset+46,offset+46+length);
+   const start=zip.readUInt32LE(offset+42)+30+length;
+   const data=zip.subarray(start,start+zip.readUInt32LE(offset+24));
+   assert.equal(zip.readUInt32LE(offset+16),crc32(data));
+   files.push([name,data.toString()]);
+   offset+=46+length;
+  }
+  return files;
+ }
+ assert.deepEqual(await entries(await call(download+'farewell.zip',admin)),[
+  ['003.png','second original'],['005.jpg','first original'],
+ ]);
+ assert.deepEqual(await entries(await call(download+'people.zip',admin)),[['002.jpg','classmate original']]);
+ originals.delete('trip.png');
+ assert.equal((await call(download+'farewell.zip',admin)).status,409);
+});
+
+test('admins can edit wall details without changing its URL or layout',async()=>{
+ const {call,session,sqlite}=fixture();
+ const admin=await session(1,'aaaa'), member=await session(2,'bbbb');
+ const path='/admin/memory-wall-details';
+ const details={wall:'people',revision:'0',name:'Our Batch & Friends',theme:'Then and Now',description:'Classmate portraits from across the years'};
+ const headers={Accept:'application/json'};
+ assert.equal((await call(path,member,details,headers)).status,404);
+ assert.equal((await call(path,admin,{...details,theme:'  '},headers)).status,400);
+ const saved=await call(path,admin,details,headers);
+ assert.equal(saved.status,200);
+ assert.deepEqual(await saved.json(),{name:details.name,theme:details.theme,description:details.description,revision:1});
+ assert.equal((await call(path,admin,details,headers)).status,409);
+ const people=await body(await call('/admin/memory-walls?wall=people',admin));
+ assert.match(people,/<h1 data-wall-name>Our Batch &amp; Friends<\/h1>/);
+ assert.match(people,/<p data-wall-theme>Then and Now<\/p>/);
+ assert.match(people,/href="\/admin\/memory-walls\/people.zip"/);
+ assert.match(await body(await call('/admin/memory-walls?wall=campus',admin)),/Our Batch &amp; Friends/);
+ assert.equal(sqlite.prepare('SELECT count(*) AS n FROM memory_wall_layout').get().n,0);
 });
