@@ -9,6 +9,25 @@ const closeAt = Date.parse('2031-01-01T00:00:00+05:30');
 const reply = (status, state) => Response.json({state},{status,headers:{'Cache-Control':'private, no-store'}});
 const createOnly = () => ({onlyIf:new Headers({'If-None-Match':'*'}), httpMetadata:{contentType:'application/octet-stream'}});
 
+// Some proxies forward a chunked body. Bound it as it arrives, even if
+// Content-Length was omitted or differs from the size reported by the browser.
+async function readEnvelope(body,size){
+  if(!body)return null;
+  const bytes=new Uint8Array(size);
+  let offset=0;
+  const reader=body.getReader();
+  for(;;){
+    const {value,done}=await reader.read();
+    if(done)return offset===size?bytes:null;
+    if(offset+value.byteLength>size){
+      await reader.cancel();
+      return null;
+    }
+    bytes.set(value,offset);
+    offset+=value.byteLength;
+  }
+}
+
 // Only the first conditional write wins, even across two devices. If the second
 // write is interrupted, the next visit repairs it from the committed ciphertext.
 async function ensureCopy(primary,mirror,key,original) {
@@ -38,12 +57,12 @@ export async function capsuleRoute(req,env,member,escape) {
   try {
     let current=await primary.head(key);
     if(!current && post){
-      const size=Number(req.headers.get('Content-Length'));
+      const size=Number(req.headers.get('Content-Length')??req.headers.get('X-Capsule-Size'));
       const digest=req.headers.get('X-Capsule-SHA256');
       if(req.headers.get('Content-Type')!=='application/octet-stream'||!Number.isSafeInteger(size)||
           size<=424||size>maxEnvelope||!/^[a-f0-9]{64}$/.test(digest))return reply(400,'invalid');
-      const bytes=new Uint8Array(await req.arrayBuffer());
-      if(bytes.length!==size||!prefix.every((v,i)=>bytes[i]===v)||new DataView(bytes.buffer).getUint32(8)!==member.id)
+      const bytes=await readEnvelope(req.body,size);
+      if(!bytes||!prefix.every((v,i)=>bytes[i]===v)||new DataView(bytes.buffer).getUint32(8)!==member.id)
         return reply(400,'invalid');
       current=await primary.put(key,bytes,{...createOnly(),sha256:digest,customMetadata:{digest}}) || await primary.head(key);
       if(!current)return reply(503,'retry');

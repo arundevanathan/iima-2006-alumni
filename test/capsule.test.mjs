@@ -76,3 +76,15 @@ test('lost connection between writes is repaired from the original',async()=>{
   assert.match(await (await route(get(),env)).text(),/Sealed for 2031/);
   assert.deepEqual(env.CAPSULES.objects,env.CAPSULE_BACKUP.objects);
 });
+test('chunked uploads enforce the client size limit and require exact byte count',async()=>{
+  const env=stores(),packet=await encrypt();
+  function chunked(n){
+    const req=post(packet);
+    req.headers.delete('Content-Length');
+    req.headers.set('X-Capsule-Size',n);
+    return req;
+  }
+  for(const delta of [-1,1])assert.equal((await route(chunked(packet.body.size+delta),env)).status,400);
+  assert.equal(env.CAPSULES.objects.size,0);
+  assert.equal((await route(chunked(packet.body.size),env)).status,200);
+});

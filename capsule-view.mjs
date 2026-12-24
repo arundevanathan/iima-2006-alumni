@@ -226,7 +226,7 @@ const compose=String.raw`function compose(key,limit,encrypt,prompts) {
       packet ||= await encrypt(key,note(),media.files[0]);
       status.textContent='Saving both copies. Please keep this page open…';
       const res=await fetch('/time-capsule',{method:'POST',redirect:'error',body:packet.body,
-        headers:{'X-Capsule-SHA256':packet.digest}});
+        headers:{'X-Capsule-SHA256':packet.digest,'X-Capsule-Size':String(packet.body.size)}});
       const {state}=await res.json();
       if(state==='signin'){
         el('signin').hidden=false;
