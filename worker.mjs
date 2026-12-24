@@ -1,3 +1,4 @@
+import {capsuleRoute} from './capsule.mjs';
 import {eventAccess,reviewRoute,launchShare} from './reunion-review.mjs';
 import {potyDemo} from './poty-demo.mjs';
 import {potyModel,potyAction,potyState} from './poty.mjs';
@@ -445,6 +446,11 @@ async function route(req, env, record, setViewer, ctx) {
     await run('INSERT INTO sessions VALUES(?,?,?)',await hash(session),link.member,now()+30*86400000);
     await record('sign_in',link.member,'/verify');
     return redirect(destination(link.destination),{'Set-Cookie':cookie(session,30*86400),'Cache-Control':'no-store'});
+  }
+  if(path==='/time-capsule/'&&!post)return redirect('/time-capsule');
+  if(path==='/time-capsule'||path.startsWith('/time-capsule/')){
+    if(member&&isMemorial(member.name))return missing();
+    return capsuleRoute(req,env,member,escape);
   }
   if (!member) return redirect('/signin?next='+encode(path+u.search));
   const me = member.id;
