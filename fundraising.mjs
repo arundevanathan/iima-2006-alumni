@@ -1,3 +1,4 @@
+import {followUpPage,followUpRows,followUpScript} from './fundraising-follow-up.mjs';
 import {pledgeWorkbook} from './reunion-export.mjs';
 import {fundraisingPhotos} from './fundraising-photos.mjs';
 // All signed-in classmates have access; this flag controls Home and menu discovery.
@@ -61,14 +62,16 @@ export function fundraisingPage({totals,own,admin,notice,noticeCause,adminRows=[
     </figure>
     <a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://sharanyaearth.org/about/">Explore Sharanya’s work</a>`}
     </div>${pledgeForm(c,own[c.id],noticeCause===c.id&&Object.hasOwn(alerts,notice)?(c.id==='sharanya'&&notice==='saved'?'Thank you for pledging to Sharanya Earth Foundation. <a class="cta giving-donate-confirm" href="/fundraising/sharanya/payment" target="_blank" rel="noopener noreferrer" aria-label="Complete your payment on Sharanya Earth’s website (opens in a new tab)">Complete your payment <span aria-hidden="true">↗</span></a>':alerts[notice]):null)}</div></section>`).join('')}
-    ${admin?fundraisingAdminPanel(adminRows):''}</div>`;
+    ${admin?fundraisingAdminPanel(adminRows)+followUpLink:''}</div>`;
 }
 export function fundraisingAdminPage(rows){
   return `<div class="giving-page"><header class="giving-hero"><p class="giving-label">Fundraising committee</p><h1>Fundraising admin</h1><a class="cta" href="/fundraising#fundraising-admin">Back to fundraising</a></header>${fundraisingAdminPanel(rows)}</div>`;
 }
+const followUpLink='<a class="cta giving-export" href="/fundraising/admin/follow-up">Follow up with batchmates</a>';
 function fundraisingAdminPanel(rows){
   return `<section class="giving-committee" id="fundraising-admin" aria-labelledby="fundraising-admin-title">
   <div class="giving-admin-head"><div><h2 id="fundraising-admin-title">Fundraising admin</h2><p>Sujay and Champi coordinate pledge follow-up.</p></div>
+  ${followUpLink}
   <a class="cta giving-export" href="/fundraising/admin/pledges.xlsx">Download Excel</a></div>
   ${causes.map(c=>{const entries=rows.filter(row=>row.cause===c.id);return `<section class="giving-admin" aria-label="${c.name} pledges"><h2>${c.name}</h2><p>${entries.length} ${entries.length===1?'pledge':'pledges'} · ${rupees(entries.reduce((sum,row)=>sum+row.amount,0))} pledged</p>${c.id==='sharanya'?'<p class="giving-click-summary"><strong>'+entries.filter(row=>row.payment_clicked_at).length+' of '+entries.length+' clicked the payment link.</strong> A click doesn’t confirm payment.</p>':''}
   ${entries.length?`<ul>${entries.map(row=>`<li><div><strong><a href="/people/${row.member}">${e(row.name)}</a></strong><span>${e(row.email||'No email on file')}</span></div>
@@ -103,6 +106,13 @@ export async function fundraisingRoute({req,u,member,one,all,show,redirect,missi
   const adminRows=()=>all(`SELECT p.member,p.cause,p.amount,p.recognition,p.payment_clicked_at,r.name,c.email
       FROM fundraising_pledges p JOIN roster r ON r.id=p.member
       LEFT JOIN reminder_contacts c ON c.batchmate_id=p.member ORDER BY p.updated DESC,r.name`);
+  if(path==='/fundraising/admin/follow-up'||path==='/fundraising/admin/follow-up.js'){
+    if(!admin||req.method!=='GET')return missing();
+    if(path.endsWith('.js'))return new Response(followUpScript,{headers:{
+      'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'private, no-store'
+    }});
+    return show('Pledge follow-up',followUpPage(await followUpRows(all),e));
+  }
   if(path==='/fundraising/admin/pledges.xlsx'){
     if(post||!admin)return missing();
     const rows=await all(`SELECT r.name,p.cause,p.amount,p.recognition,p.payment_clicked_at
