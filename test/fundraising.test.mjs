@@ -216,3 +216,52 @@ test('new pledges default to name credit, and saved anonymous choices stay selec
   assert.equal(selected(saved,'iima'),'anonymous');
   assert.equal(selected(saved,'sharanya'),'credit');
 });
+
+test('follow-up directory and script are restricted to fundraising admins',async()=>{
+  const {call,owner,champi,sujay,tahseen,ordinary,otherAdmin,sqlite}=await setup();
+  const url='/fundraising/admin/follow-up';
+  sqlite.exec(`INSERT INTO roster VALUES (300,'Unregistered & <Friend>','9','Chippy'),(277,'Sachin Kumar Suman','21','Chipko'),(278,'Test','','');
+    INSERT INTO reminder_mobiles VALUES (300,'6591234567');
+    INSERT INTO roster_sections VALUES (300,'C');
+    INSERT INTO attendance VALUES (300,'declined');
+    INSERT INTO reunion_tracker(member,status) VALUES (300,'attending'),(2,'attending'),(240,'declined');
+    UPDATE members SET attendance_private=1 WHERE id=2;`);
+  for(const target of [url,url+'.js']){
+    assert.equal((await call(target)).status,303);
+    for(const cookie of [ordinary,otherAdmin]){
+      assert.equal((await call(target,cookie)).status,404);
+      assert.ok(!(await body(await call('/fundraising',cookie))).includes(url));
+    }
+    assert.equal((await call(target,owner,{})).status,404);
+  }
+  await call('/fundraising/pledge',owner,values());
+  await call('/fundraising/pledge',owner,values({cause:'sharanya'}));
+  await call('/fundraising/pledge',champi,values());
+  await call('/fundraising/pledge',sujay,values({cause:'sharanya'}));
+  for(const cookie of [owner,champi,sujay,tahseen]){
+    const page=await body(await call('/fundraising',cookie));
+    assert.ok(page.includes('href="'+url+'"'));
+    assert.doesNotMatch(page,/6591234567/);
+    const response=await call(url,cookie);
+    assert.equal(response.headers.get('Cache-Control'),'private, no-store');
+    const html=await body(response);
+    assert.match(html,/7 of 7 batchmates/);
+    assert.doesNotMatch(html,/Sachin Kumar Suman|Chipko|href="\/people\/278"/);
+    assert.match(html,/Unregistered &amp; &lt;Friend&gt;/);
+    assert.match(html,/tel:\+6591234567/);
+    assert.match(html,/https:\/\/wa.me\/6591234567/);
+    assert.match(html,/mailto:owner@example.test/);
+    assert.match(html,/No contact on file/);
+    const rows=html.match(/<li data-attendance=[\s\S]*?<\/li>/g);
+    assert.equal(rows.length,7);
+    for(const [id,attendance,pledges] of [[44,'unknown','11'],[161,'unknown','10'],[240,'declined','01'],[300,'attending','00'],[2,'private','00']]){
+      const row=rows.find(r=>r.includes('href="/people/'+id+'"'));
+      assert.ok(row.includes('data-attendance="'+attendance+'" data-pledges="'+pledges+'"'));
+    }
+    const script=await call(url+'.js',cookie);
+    assert.match(script.headers.get('Content-Type'),/javascript/);
+    assert.doesNotMatch(await body(script),/6591234567|owner@example.test/);
+  }
+  await call('/fundraising/pledge',owner,values({action:'withdraw',revision:revision(sqlite)}));
+  assert.match(await body(await call(url,champi)),/data-pledges="01">\s*<div class="fu-name"><a href="\/people\/44">/);
+});
