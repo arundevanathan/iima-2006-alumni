@@ -2,6 +2,8 @@
 export const groups=['Communication Ustaads','Batch Jodis','The Transformers','Trail Blazers','Dorm/Section Battles'];
 const kinds=['single','pair','dorm_pct','dorm_count','section'];
 const polled=kind=>kind==='single'||kind==='pair';
+// A preloaded pair ballot can also include a whole group without dummy roster records.
+const groupName=(kind,key)=>kind==='pair' && /^group:[^\x00-\x1f]{1,80}$/u.test(key) ? key.slice(6).trim() : '';
 const rosterSQL=`SELECT r.id,r.name,r.nickname,r.dorm FROM roster r LEFT JOIN members m ON r.id=m.id
   WHERE lower(trim(r.name))<>'sachin kumar suman' AND coalesce(m.suspended,0)=0 ORDER BY r.name COLLATE NOCASE`;
 const dormSQL=`SELECT trim(r.dorm) AS dorm,count(*) AS size,sum(CASE WHEN t.status='attending' THEN 1 ELSE 0 END) AS attending
@@ -77,7 +79,7 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
       candidates.push(...[...pool.values()].sort((a,b)=>b.nominations-a.nominations||a.label.localeCompare(b.label)));
     }
     return {...a,group,remaining:a.phase==='voting'?Math.max(0,Math.ceil(remaining/1000)):null,
-      prepared:managing?JSON.parse(prepared).map(key=>({key,label:label(key)})):[],
+      prepared:managing?JSON.parse(prepared).map(key=>({key,label:groupName(a.kind,key)||label(key)})):[],
       choice:a.kind==='section'&&reveal?picks[0]?.key||null:ballot||null,total,
       mine:own?{key:own.candidate,label:label(own.candidate),reason:own.reason}:null,
       candidates:candidates.map(c=>({nominations:0,reasons:[],votes:null,winner:false,selected:true,...c}))};
@@ -135,8 +137,8 @@ export async function potyAction(ctx,f) {
       if(a.phase!==(restart?'closed':'draft'))return stale();
       const slate=restart?JSON.parse(a.finalists).map(c=>c.key):keys;
       if(slate.length<2)return fail('Add at least two nominees to start voting.');
-      if(!slate.every(k=>k.split(':').every(i=>roster.has(i))))return fail('A nominee is no longer available. Check the list first.');
-      const finalists=slate.map(key=>({key,label:key.split(':').map(i=>roster.get(i)).join(' & ')}));
+      if(!slate.every(k=>groupName(a.kind,k)||k.split(':').every(i=>roster.has(i))))return fail('A nominee is no longer available. Check the list first.');
+      const finalists=slate.map(key=>({key,label:groupName(a.kind,key)||key.split(':').map(i=>roster.get(i)).join(' & ')}));
       const row=await one(`UPDATE poty_awards SET phase='voting',version=version+1,updated=${clock},finalists=?
         WHERE id=? AND version=? AND phase=? AND NOT EXISTS(SELECT 1 FROM poty_votes WHERE award=?)
           AND NOT EXISTS(SELECT 1 FROM poty_awards WHERE phase='voting') RETURNING id`,

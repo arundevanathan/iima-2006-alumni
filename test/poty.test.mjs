@@ -246,3 +246,22 @@ test('an expired empty poll can restart, with one active award at a time',async(
   assert.equal((await award(host,1)).phase,'draft');
   await act(host,2,'start');
 });
+
+test('a preloaded group shares a pair ballot through launch, restart and reveal',async()=>{
+  const {host,second,stage,sqlite}=setup();
+  const key='group:The Test Group';
+  await act(host,5,'prepare',{first:1,second:2});
+  sqlite.prepare("UPDATE poty_awards SET prepared=json_insert(prepared,'$[#]',?) WHERE id=5").run(key);
+  assert.deepEqual((await award(host,5)).prepared.map(p=>p.label),['Test Admin & Test Classmate','The Test Group']);
+  sqlite.exec("INSERT INTO reunion_launch VALUES('poty',1,10,1)");
+  host.live=true;
+  await act(host,5,'start');
+  sqlite.exec('UPDATE poty_awards SET updated=updated-61000 WHERE id=5');
+  await act(host,5,'restart');
+  assert.equal((await award(second,5)).candidates[1].label,'The Test Group');
+  await act(second,5,'vote',{key:'group:Unlisted'},rejected);
+  await act(second,5,'vote',{key});
+  await phase(host,5,'closed');
+  await phase(host,5,'revealed');
+  assert.equal((await award(stage,5)).candidates.find(c=>c.winner).label,'The Test Group');
+});
