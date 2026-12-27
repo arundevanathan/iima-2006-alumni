@@ -1,5 +1,5 @@
 // Only the signed-in routes in worker.mjs may supply me and host.
-export const groups=['Communication Ustaads','Batch Jodis','The Transformers','Trail Blazers','Dorm/Section Battles'];
+export const groups=['Communication Ustaads','Batch Jodis','The Transformers','Dorm/Section Battles'];
 const kinds=['single','pair','dorm_pct','dorm_count','section'];
 const polled=kind=>kind==='single'||kind==='pair';
 // A preloaded pair ballot can also include a whole group without dummy roster records.
