@@ -99,6 +99,9 @@ const campusAssets = {
 const encoder = new TextEncoder();
 const id = () => crypto.randomUUID();
 const now = () => Date.now();
+// Mirror only the one-time reunion extension on the requesting browser.
+// Neither the database expiry nor the normal 30-day sign-in lifetime slides.
+const reunionSessionEnd = Date.parse('2026-12-29T00:00:00+05:30');
 const hash = async value => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
   typeof value === 'string' ? encoder.encode(value) : value)), byte => byte.toString(16).padStart(2, '0')).join('');
 const cookie = (token, age) => `__Host-alumni=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
@@ -138,14 +141,17 @@ export default {
   async fetch(request, env, ctx) {
     try {
       const path=new URL(request.url).pathname;
-      let viewer=null;
+      let viewer=null, renewedSession=null;
       const record=(event,member,path)=>{
         const write=env.DB.prepare('INSERT INTO site_events(occurred,member,event,path) VALUES(?,?,?,?)')
           .bind(now(),member,event,path).run().catch(()=>{});
         if(ctx) ctx.waitUntil(write);
         return write;
       };
-      let response = await route(request, env, record, member=>{viewer=member;}, ctx);
+      let response = await route(request, env, record, (member, renewed)=>{
+        viewer=member;
+        renewedSession=renewed;
+      }, ctx);
       if (env.PREVIEW_LABEL && response.headers.get('Content-Type')?.includes('text/html')) {
         const html=(await response.text()).replace(/<body\b[^>]*>/,tag=>tag+'<div role="note" style="padding:6px 12px;text-align:center;background:#e4c08a;color:#0e2f45;font:600 12px/1.4 sans-serif">'+escape(env.PREVIEW_LABEL)+'</div>');
         response=new Response(html,{status:response.status,headers:response.headers});
@@ -164,6 +170,14 @@ export default {
           const pending=record('page_view',viewer,path);
           if(!ctx) await pending;
         }
+      if (renewedSession && response.ok && !response.headers.has('Set-Cookie') &&
+          !/\bpublic\b/i.test(response.headers.get('Cache-Control')||'')) {
+        const remaining=Math.ceil((reunionSessionEnd-now())/1000);
+        if(remaining>0){
+          response.headers.set('Set-Cookie',cookie(renewedSession,remaining));
+          response.headers.set('Cache-Control','private, no-store');
+        }
+      }
       if (!response.headers.has('Cache-Control')) response.headers.set('Cache-Control','private, no-store');
       response.headers.set('X-Content-Type-Options','nosniff');
       if (!response.headers.has('Referrer-Policy')) response.headers.set('Referrer-Policy','strict-origin');
@@ -250,9 +264,10 @@ async function route(req, env, record, setViewer, ctx) {
     if(req.headers.get('Accept')==='application/json')return Response.json({signedOut:true},{headers});
     return redirect('/signin?signed-out=1',headers);
   }
-  const member = token && await one(`SELECT m.*,r.name FROM sessions s JOIN members m ON m.id=s.member
+  const member = token && await one(`SELECT m.*,r.name,s.expires AS sessionUntil FROM sessions s JOIN members m ON m.id=s.member
     JOIN roster r ON r.id=m.id WHERE s.token=? AND s.expires>? AND m.suspended=0 AND (?=0 OR m.invited=1 OR m.role='admin')`,await hash(token),now(),+pilot);
-  setViewer(member?.id ?? null);
+  setViewer(member?.id ?? null, member?.sessionUntil===reunionSessionEnd ? token : null);
+  if(member) delete member.sessionUntil;
   const visibleSeed = "(s.review_status='approved' OR (?=1 AND s.review_status='pending'))";
   const portrait = `coalesce(
     (SELECT 'portrait/'||r.id FROM profile_fields WHERE member=r.id AND field='portraitObject' AND trim(value)<>''),
