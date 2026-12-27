@@ -69,10 +69,9 @@ function rehearsal(groups,people,title,ballots,render,start) {
     {...award(3,0,'Most Likely to Go Viral','One voice note away from a million forwards.','draft'),prepared:nominees(false).slice(0,3)},
     award(5,1,'Laila Majnu','The duo whose story deserves its own Hindi movie.','nominations','pair'),
     award(7,2,'Benjamin Button','Somehow looks younger at every reunion.','shortlist'),
-    award(11,3,'Creative Ustaad','Turns a blank canvas, a mic or a camera into pure magic.','revealed'),
-    award(18,4,'Best Dorm by Turnout','Highest share of the dorm on the confirmed reunion list.','draft','dorm_pct'),
-    award(19,4,'Best Dorm by Headcount','Most confirmed classmates from one dorm.','revealed','dorm_count'),
-    award(20,4,'Asli T-Nite Champions','The winning section, as called by the T-Nite judges.','draft','section')
+    award(18,3,'Best Dorm by Turnout','Highest share of the dorm on the confirmed reunion list.','draft','dorm_pct'),
+    award(19,3,'Best Dorm by Headcount','Most confirmed classmates from one dorm.','revealed','dorm_count'),
+    award(20,3,'Asli T-Nite Champions','The winning section, as called by the T-Nite judges.','draft','section')
   ];
   let projected=main;
   function html(){
