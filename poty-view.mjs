@@ -67,9 +67,12 @@ function prepare(a) {
     </div>${entries.length?'':step(a,'nominations','Open nominations','<p>Or invite nominations and choose the finalists later.</p>')}`;
 }
 function manage(groups,a) {
+  if (a.phase==='early' && !a.presenting) return hostForm(a,'present',
+    '<p>Show the award and nominees first. Start the 60-second vote when you’re ready.</p>',
+    'Show on projector')+results(a,false);
   if (a.phase==='early') return hostForm(a,'start',
     `<p><b>${count(a.total,'early vote')} · ${count(a.candidates.length,'nominee')}</b> · <a href="${jump('host',a.id)}">Refresh</a></p>
-    <p>Starting the live round closes nominations for this award. Early votes carry over. Everyone gets 60 seconds to vote or change their choice.</p>`,
+    <p>Introduce the nominees now. Starting the timer closes nominations and keeps all early votes.</p>`,
     'Start 60-second vote','Close nominations and start the 60-second round for “'+a.title+'”? Early votes count.')+results(a,false);
   if (a.phase==='revealed') return (model.live?'<p class="py-note">Allow 10 seconds for the projector reveal before starting the next round.</p>':'') + outcome(a);
   if (a.phase==='closed'&&popular(a)&&a.total===0)return hostForm(a,'restart',`<p>No votes came in. Restart with the same finalists.</p>${results(a,false)}<p class="py-kicker">${audience}</p>`,'Restart 60-second vote',confirmStart);

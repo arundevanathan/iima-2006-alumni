@@ -517,7 +517,7 @@ async function route(req, env, record, setViewer, ctx) {
     if(view==='stage'){
       // Reuse the member directory's portrait visibility rules. Never send the roster to the stage.
       const current=model.awards.find(a=>a.id===model.focus);
-      if(current && ['voting','closed','revealed'].includes(current.phase) && ['single','pair'].includes(current.kind)){
+      if(current && (current.presenting || ['voting','closed','revealed'].includes(current.phase)) && ['single','pair'].includes(current.kind)){
         const ids=[...new Set(current.candidates.flatMap(c=>/^\d+(:\d+)?$/.test(c.key)?c.key.split(':').map(Number):[]))];
         if(ids.length){
           const photos=await all(`SELECT r.id,${portrait} AS portrait FROM roster r ${seedJoin}

@@ -336,3 +336,23 @@ test('a phone waits for the projector reveal, then gets the same winner',async()
   assert.equal(shown.hold,0);
   assert.equal(shown.candidates.find(c=>c.winner).key,'2');
 });
+
+test('host can introduce nominees before the clock without disturbing early votes', async () => {
+  const { host, second, stage, sqlite } = setup();
+  for (const id of [1, 2]) for (const first of [1, 2]) await act(host, id, 'prepare', { first });
+  sqlite.exec("UPDATE poty_awards SET phase='shortlist' WHERE id IN (1,2)");
+  await act(second, 1, 'vote', { key: 1 });
+  await act(second, 1, 'present', {}, rejected);
+  await act(host, 1, 'present');
+  const m = await potyModel(stage);
+  assert.equal(m.focus, 1);
+  const a = m.awards.find(b => b.id === 1);
+  assert.equal(a.presenting, true);
+  assert.equal(a.remaining, null);
+  assert.equal(a.candidates.length, 2);
+  assert.equal(a.total, 1);
+  verifyHiddenVotes(a);
+  await act(host, 1, 'start');
+  await act(host, 2, 'present', {}, rejected);
+  assert.equal((await award(second, 1)).choice, '1');
+});
