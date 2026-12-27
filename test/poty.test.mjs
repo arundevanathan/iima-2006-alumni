@@ -265,3 +265,57 @@ test('a preloaded group shares a pair ballot through launch, restart and reveal'
   await phase(host,5,'revealed');
   assert.equal((await award(stage,5)).candidates.find(c=>c.winner).label,'The Test Group');
 });
+
+
+test('early nominations extend the ballot and votes carry over once into the timed round',async()=>{
+  const {host,first,second,stage,sqlite}=setup();
+  sqlite.exec("INSERT INTO roster VALUES(333,'Third Classmate','D3','Three')");
+  for(const id of [1,2])for(const person of [1,2])await act(host,id,'prepare',{first:person});
+  sqlite.exec("INSERT INTO reunion_launch VALUES('poty',1,10,0); UPDATE poty_awards SET phase='shortlist' WHERE id IN (1,2)");
+  for(const ctx of [host,first,second,stage])ctx.live=true;
+  const a=await award(first,1);
+  assert.equal(a.phase,'early');
+  assert.equal(a.candidates.length,2);
+  await act(second,1,'vote',{key:999},rejected);
+  await act(first,1,'nominate',{first:1},rejected);
+  await act(first,1,'nominate',{first:333});
+  await act(second,1,'nominate',{first:333},rejected);
+  await act(first,1,'withdraw',{},rejected);
+  await phase(host,1,'voting',{pick:['1','2']},rejected);
+  assert.equal((await award(second,1)).candidates.length,3);
+  assert.equal((await award(second,1)).mine,null);
+  await act(second,1,'vote',{key:333});
+  await act(first,1,'vote',{key:1});
+  await act(first,1,'vote',{key:2});
+  assert.equal((await award(host,1)).total,2);
+  verifyHiddenVotes(await award(host,1));
+  await act(host,1,'start');
+  await act(host,2,'start',{},rejected);
+  await act(second,2,'vote',{key:1});
+  await act(first,1,'nominate',{first:333},rejected);
+  assert.equal((await award(second,1)).choice,'333');
+  await act(first,1,'vote',{key:333});
+  sqlite.exec('UPDATE poty_awards SET updated=updated-61000 WHERE id=1');
+  assert.equal((await award(host,1)).phase,'closed');
+  await act(first,1,'vote',{key:1},rejected);
+  await phase(host,1,'revealed');
+  const result=await award(stage,1);
+  assert.equal(result.total,2);
+  assert.equal(result.candidates.find(c=>c.winner).key,'333');
+});
+
+test('pair nominations deduplicate reversed pairs and preserve group and early votes',async()=>{
+  const {host,first,second,sqlite}=setup();
+  sqlite.exec("INSERT INTO roster VALUES(333,'Third Classmate','D3','Three')");
+  sqlite.prepare("UPDATE poty_awards SET phase='shortlist',prepared=? WHERE id=5").run(JSON.stringify(['1:2','group:Test Group']));
+  await act(first,5,'nominate',{first:2,second:1},rejected);
+  await act(first,5,'nominate',{first:333,second:2});
+  await act(second,5,'nominate',{first:2,second:333},rejected);
+  await act(first,5,'nominate',{first:333,second:1},rejected);
+  await act(first,5,'vote',{key:'group:Test Group'});
+  await act(second,5,'vote',{key:'2:333'});
+  await act(host,5,'start');
+  const live=await award(first,5);
+  assert.equal(live.total,2);
+  assert.deepEqual(live.candidates.map(c=>c.key),['1:2','group:Test Group','2:333']);
+});
