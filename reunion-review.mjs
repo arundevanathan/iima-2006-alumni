@@ -15,7 +15,7 @@ export async function eventAccess(one,member) {
 const titles={spotlight:'Spotlight Us',poty:'POTY Awards'};
 export function launchShare(section) {
   return {title:titles[section]+' · IIMA Class of 2006',url:'https://iima-class-of-2006.in/'+section,
-    description:section==='poty'?'POTY is back! Open this link and keep it handy. You’ll have 60 seconds to vote for each award.':'What do you love doing outside work? Tell the batch in one line.'};
+    description:section==='poty'?'POTY is back! Add a nomination or vote now. Each award gets a final 60-second round at the ceremony. Your vote carries over and you can change it until the timer ends.':'What do you love doing outside work? Tell the batch in one line.'};
 }
 
 const root='/reunion/review';
@@ -40,7 +40,7 @@ function reviewCard(section,live){
   return `<section class="review-card" id="review-${section}">
     <div class="review-kicker"><span>${awards?'7:30 pm':'11:45 am'} · Jaigarh Banquet</span><span>${live?'Live for the batch':'Organisers only'}</span></div>
     <h2>${titles[section]}</h2>
-    ${live?`<p>${awards?'Manage nominations, shortlists and the live poll in host controls.':'Every signed-in classmate can now share a line in one of four categories.'}</p>
+    ${live?`<p>${awards?'Use host controls to start each 60-second round. Early votes count and can be changed until that round ends.':'Every signed-in classmate can now share a line in one of four categories.'}</p>
       ${cta('/'+section,'View '+titles[section])}${awards?'<a href="/poty/host">Host controls</a>':''}${share(section)}`:
     awards?`${sampleBallot()}
       ${cta('/poty/demo?step=host','See nominations received')}
@@ -136,3 +136,4 @@ const style=`
 .event-review .review-check input{flex:0 0 1.2rem;width:1.2rem;height:1.2rem;margin:.1rem 0;accent-color:var(--brick)}
 .review-jump{display:none}@media(max-width:760px){.review-jump{display:flex;gap:1.5rem;margin-top:1rem}.review-grid{grid-template-columns:1fr}.review-card{gap:.8rem}.review-ballot b{font-size:.91rem}.review-faces{height:clamp(10rem,44vw,14rem)}}
 `;
+
