@@ -64,7 +64,9 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
     const ballot=mine.find(v=>v.award===a.id)?.candidate;
     const counts=new Map(votes.filter(v=>v.award===a.id).map(v=>[v.candidate,v.n]));
     const total=[...counts.values()].reduce((sum,n)=>sum+n,0);
-    const reveal=a.phase==='revealed'||(managing&&a.phase==='closed');
+    // Give the projector time to finish its reveal before showing results on phones.
+    const hold=view==='play' && a.phase==='revealed' ? Math.max(0,Math.min(11000,updated+11000-Date.now())) : 0;
+    const reveal=(a.phase==='revealed'&&!hold)||(managing&&a.phase==='closed');
     const candidates=[];
     if(early){
       const keys=new Set(JSON.parse(prepared));
@@ -87,7 +89,7 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
       }
       candidates.push(...[...pool.values()].sort((a,b)=>b.nominations-a.nominations||a.label.localeCompare(b.label)));
     }
-    return {...a,group,phase:early?'early':a.phase,remaining:a.phase==='voting'?Math.max(0,Math.ceil(remaining/1000)):null,
+    return {...a,group,hold,phase:early?'early':a.phase,remaining:a.phase==='voting'?Math.max(0,Math.ceil(remaining/1000)):null,
       prepared:managing?JSON.parse(prepared).map(key=>({key,label:groupName(a.kind,key)||label(key)})):[],
       choice:a.kind==='section'&&reveal?picks[0]?.key||null:ballot||null,total,
       mine:own?{key:own.candidate,label:label(own.candidate),reason:own.reason}:null,
@@ -95,7 +97,7 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
   });
   const active=rows.find(a=>a.phase==='voting')||rows.filter(a=>['revealed','closed'].includes(a.phase)).sort((a,b)=>b.updated-a.updated)[0];
   return {view,host,groups,awards,people:roster,stamp,notice,
-    focus:awards.some(a=>a.id===focus)?focus:active?.id||awards.find(a=>a.phase==='nominations')?.id||awards[0]?.id||0};
+    focus:stage ? active?.id||0 : awards.some(a=>a.id===focus)?focus:active?.id||awards.find(a=>a.phase==='nominations')?.id||awards[0]?.id||0};
 }
 
 const clean=(f,key)=>String(f.get(key)??'').trim().replace(/\s+/gu,' ');
