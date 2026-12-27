@@ -38,12 +38,13 @@ function finalScene(a,photos,poll){
 
 export function projector(m){
   const a=m.awards.find(b=>b.id===m.focus);
+  const intro=a?.phase==='early' && a.presenting;
   const voting=a?.phase==='voting',sealed=a?.phase==='closed',revealed=a?.phase==='revealed';
   const poll=['single','pair'].includes(a?.kind);
   const photos=m.stagePhotos||{};
   const heading=`<header>${badge}<h1>${esc(a?.title)}</h1><p>${esc(a?.description)}</p></header>`;
   let body;
-  if(!voting&&!sealed&&!revealed){
+  if(!intro&&!voting&&!sealed&&!revealed){
     body=`<div class="ps-welcome"><section>${badge}<div class="ps-door" aria-hidden="true"><i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i></div>
     <h1>POTY Awards</h1><p>Twenty years later, you still get a say.</p>
     <strong>Sign in once. Keep the page open.</strong><span>Each award gets 60 seconds. Your early vote counts.</span></section>${scan}</div>`;
@@ -54,12 +55,12 @@ export function projector(m){
     const cols=n<=3?n:n===4?2:n<=6?3:n<=8?4:Math.ceil(Math.sqrt(n*1.6));
     const rows=Math.ceil(n/cols);
     const cards=poll?`<div class="ps-grid ${rows===1?'ps-single':''}" style="--cols:${cols};--rows:${rows};--n:${n}">${a.candidates.map(c=>`<div class="ps-entry">${portraits(c,photos)}<b>${esc(c.label)}</b></div>`).join('')}</div>`:'';
-    const status=voting?`<div class="ps-clock"><span data-countdown>${a.remaining??60}</span><small>seconds left</small></div>`:`<div class="ps-seal">✦<small>${poll&&!a.total?'No votes yet':'Result sealed'}</small></div>`;
+    const status=intro?'<div class="ps-seal">✦<small>Meet the nominees</small></div>':voting?`<div class="ps-clock"><span data-countdown>${a.remaining??60}</span><small>seconds left</small></div>`:`<div class="ps-seal">✦<small>${poll&&!a.total?'No votes yet':'Result sealed'}</small></div>`;
     body=heading+`<div class="ps-floor">${poll?cards:'<div class="ps-wait">The result is sealed</div>'}
-    <div class="ps-rail">${status}${poll?total(a):''}${voting?scan:'<span>Awaiting reveal</span>'}</div></div>`;
+    <div class="ps-rail">${status}${intro?'<span>Live vote coming up</span>':poll?total(a):''}${voting||intro?scan:'<span>Awaiting reveal</span>'}</div></div>`;
   }
   return `<div class="py-stage ps"><div class="py-stage-controls"><a href="/poty">Awards</a><button type="button" data-screen>Full screen</button></div>
-    <div class="ps-show" data-mode="${voting?'live':sealed?'sealed':revealed?'reveal':'welcome'}">${body}</div></div>`;
+    <div class="ps-show" data-mode="${intro?'intro':voting?'live':sealed?'sealed':revealed?'reveal':'welcome'}">${body}</div></div>`;
 }
 
 
