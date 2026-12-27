@@ -5,7 +5,7 @@ export function renderPoty(model) {
 const demo = model?.demo;
 const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const hidden = (name,value) => `<input type="hidden" name="${name}" value="${e(value)}">`;
-const phases = {draft:'Draft',nominations:'Nominations open',shortlist:'Shortlisting',voting:'Vote now',closed:'Awaiting reveal',revealed:'Results'};
+const phases = {draft:'Draft',early:'Vote or nominate',nominations:'Nominations open',shortlist:'Shortlisting',voting:'Vote now',closed:'Awaiting reveal',revealed:'Results'};
 const kinds = {single:'One classmate',pair:'A pair of classmates',dorm_pct:'Dorm · attendance percentage',dorm_count:'Dorm · number attending',section:'Section · host’s pick'};
 const popular = a => ['pair','single'].includes(a.kind);
 const count = (n,s) => n+' '+s+(n===1?'':'s');
@@ -66,6 +66,10 @@ function prepare(a) {
     </div>${entries.length?'':step(a,'nominations','Open nominations','<p>Or invite nominations and choose the finalists later.</p>')}`;
 }
 function manage(groups,a) {
+  if (a.phase==='early') return hostForm(a,'start',
+    `<p><b>${count(a.total,'early vote')} · ${count(a.candidates.length,'nominee')}</b> · <a href="${jump('host',a.id)}">Refresh</a></p>
+    <p>Starting the live round closes nominations for this award. Early votes carry over. Everyone gets 60 seconds to vote or change their choice.</p>`,
+    'Start 60-second vote','Close nominations and start the 60-second round for “'+a.title+'”? Early votes count.')+results(a,false);
   if (a.phase==='revealed') return outcome(a);
   if (a.phase==='closed'&&popular(a)&&a.total===0)return hostForm(a,'restart',`<p>No votes came in. Restart with the same finalists.</p>${results(a,false)}<p class="py-kicker">${audience}</p>`,'Restart 60-second vote',confirmStart);
   if (a.phase==='closed') return step(a,'revealed','Reveal winner','', demo?'Reveal this sample result?':model.live?'Reveal this winner to the entire batch?':'Publish the result for “'+a.title+'” for the five organisers?')+outcome(a,true);
@@ -77,7 +81,7 @@ function manage(groups,a) {
     return start+editor(groups,a);
   }
   if(a.phase==='voting') return countdown(a)+`<p><b>${turnout(a)}.</b> Voting closes automatically. Only you and the other hosts can see the result until the reveal.</p>`+
-    (a.total===0?step(a,'shortlist','Cancel empty vote','','Cancel this poll before anyone votes?'):'')+
+    (a.total===0&&!(model.live&&a.prepared?.length)?step(a,'shortlist','Cancel empty vote','','Cancel this poll before anyone votes?'):'')+
     (demo?step(a,'closed','Close sample vote'):'')+results(a,false);
   const entries=a.candidates;
   const shortlist=a.phase==='shortlist';
@@ -106,12 +110,32 @@ function nominate(people,a) {
     ${a.mine.reason?`<p>“${e(a.mine.reason)}”</p>`:''}
     <details><summary>Change nomination</summary>${nomination}${form('play',a,'withdraw','','Withdraw nomination','Withdraw your nomination?')}</details>`:nomination;
 }
+function earlyBallot(people,a) {
+  const pair=a.kind==='pair';
+  const add=a.mine?`<p class="py-saved">Your nomination · ${e(a.mine.label)}</p>`:
+    `<details class="py-tools" style="display:block"><summary>+ Nominate ${pair?'another pair':'someone else'}</summary>
+    <p>You can add one ${pair?'pair':'classmate'} for this award. Your nomination goes straight onto the ballot and can’t be withdrawn. Vote separately.</p>
+    ${form('play',a,'nominate',pickers(people,a),pair?'Add pair to ballot':'Add nominee to ballot','Add this nomination to the batch ballot? It cannot be withdrawn.')}</details>`;
+  const polls=model.awards.filter(popular).sort((x,y)=>model.groups.indexOf(x.group)-model.groups.indexOf(y.group));
+  const index=polls.indexOf(a);
+  const rest=polls.slice(index+1).concat(polls.slice(0,index));
+  const next=rest.find(b=>b.phase==='early'&&!b.choice)||rest.find(b=>b.phase==='early');
+  const voted=polls.filter(b=>b.choice).length;
+  return `<p>Vote now or add a nomination. Your vote counts even if you miss the ceremony. You’ll have 60 seconds to vote or change your pick when this award comes up live.</p>
+    ${form('play',a,'vote',
+      hidden('advance','yes')+a.candidates.map(c=>`<label class="py-row"><input type="radio" name="key" required value="${e(c.key)}"${c.key===a.choice?' checked':''}>${candidate(c,a.kind)}</label>`).join(''),
+      a.choice?'Update vote':'Cast vote')}
+    ${add}
+    <p><a href="${jump('play',a.id)}">Refresh nominees</a> · ${voted} of ${polls.length} voted</p>
+    ${next?`<a class="py-note" href="${jump('play',next.id)}">Next award · ${e(next.title)} →</a>`:''}`;
+}
 function play(people,a) {
   switch(a.phase){
+    case 'early': return earlyBallot(people,a);
     case 'nominations': return nominate(people,a);
     case 'shortlist': return '<p>Nominations are in. The hosts are picking the finalists.</p>';
     case 'voting': return countdown(a)+form('play',a,'vote',`
-      <p>${a.choice?'✓ Vote saved. You can change it until the poll closes.':'Choose one finalist.'} · ${turnout(a)}</p>
+      <p>${a.choice?'✓ Your vote counts. You can change it until the timer runs out.':'Choose one finalist.'} · ${turnout(a)}</p>
       ${a.candidates.map(c=>`<label class="py-row"><input type="radio" name="key" required value="${e(c.key)}"${c.key===a.choice?' checked':''}>${candidate(c,a.kind)}</label>`).join('')}`,
       a.choice?'Update vote':'Cast vote');
     case 'closed': return (popular(a)&&a.total===0?'<p>No votes were cast. Watch for a new round.</p>':'<p>The result is sealed. Watch for the reveal.</p>')+(popular(a)?results(a,false):'');
@@ -139,6 +163,7 @@ function stage(a) {
 function desk(m,a) {
   const {view,host,awards,groups}=m;
   const managing=view==='host';
+  const status=b=>(b.phase==='voting'||b.phase==='early')&&b.choice?'✓ Voted':b.phase==='early'&&b.mine?'Nominated · Vote now':phases[b.phase];
   const drafts=awards.filter(b=>b.phase==='draft'&&popular(b)&&!b.prepared?.length);
   const live=awards.find(b=>b.phase==='voting');
   const links=groups.map(g=>awards.filter(b=>b.group===g));
@@ -147,7 +172,7 @@ function desk(m,a) {
     <div class="py-top"><div class="py-kicker">Sun, 27 Dec · 7:30 pm · Jaigarh Banquet</div>
     ${host?`<div class="py-tabs">${tab('play','Participate')}${tab('host','Host')}${tab('stage','Projector')}</div>`:''}</div>
     <h1>POTY Awards <i>(20 years later)</i></h1>
-    <p>${caption}</p>
+    <p>${awards.some(b=>b.phase==='early')?'Nominate or vote now. At the ceremony, each award gets a final 60-second vote. Only your last choice counts.':caption}</p>
     ${demo?'':host?`<small>${m.live?'Live for the batch · Host actions affect everyone.':'Organiser access only · Launch keeps award edits and preloaded nominees, and clears trial nominations and votes. <a href="/poty/demo">View sample nominations →</a> · '}<a href="/reunion/review">Organiser review</a></small>`:m.live?'':'<small>Organiser access only</small>'}
     <div class="py-arches">${groups.map((g,i)=>{
       const members=links[i], target=members.find(b=>b.phase==='voting') || members[0];
@@ -160,12 +185,12 @@ function desk(m,a) {
   ${managing?`<div class="py-tools">${editor(groups)}${drafts.length?hostForm(null,'openAll','','Open nominations for '+count(drafts.length,'draft'),'Open nominations for all eligible draft awards?'):''}</div>`:''}
   ${a?`<div class="py-layout">
     <div class="py-list"><h2>${e(a.group)}</h2>
-      ${awards.filter(b=>a.group===b.group).map(b=>`<a href="${jump(view,b.id)}"${a===b?' aria-current="true"':''}>${e(b.title)}<small>${b.phase==='voting'&&b.choice?'✓ Voted':b.phase==='nominations'&&b.mine?'✓ Nominated':b.phase==='draft'&&b.prepared?.length?b.prepared.length+' preloaded':phases[b.phase]}</small></a>`).join('')}
+      ${awards.filter(b=>a.group===b.group).map(b=>`<a href="${jump(view,b.id)}"${a===b?' aria-current="true"':''}>${e(b.title)}<small>${b.phase==='nominations'&&b.mine?'✓ Nominated':b.phase==='draft'&&b.prepared?.length?b.prepared.length+' preloaded':status(b)}</small></a>`).join('')}
     </div>
     <div id="poty" class="py-card">
       ${demo?'<a class="py-return" href="#preview">↑ Preview · Sample data</a>':''}
       ${m.notice?`<p class="py-note" role="status">${e(m.notice)}</p>`:''}
-      <label class="py-switch">Choose an award<select data-award>${groups.map((g,i)=>links[i].length?`<optgroup label="${e(g)}">${options(links[i].map(b=>[jump(view,b.id),b.title+' · '+phases[b.phase]]),jump(view,a.id))}</optgroup>`:'').join('')}</select></label>
+      <label class="py-switch">Choose an award<select data-award>${groups.map((g,i)=>links[i].length?`<optgroup label="${e(g)}">${options(links[i].map(b=>[jump(view,b.id),b.title+' · '+status(b)]),jump(view,a.id))}</optgroup>`:'').join('')}</select></label>
       <div class="py-kicker">${phases[a.phase]} · ${kinds[a.kind]}</div>
       <h2>${e(a.title)}</h2><p>${e(a.description)}</p>
       ${managing?manage(groups,a):play(m.people,a)}
@@ -180,11 +205,11 @@ function desk(m,a) {
   return m.view==='stage'?stage(a):desk(m,a);
 }
 export function potyBanner() {
-  const {caption,miniature}=renderPoty();
+  const {miniature}=renderPoty();
   return `<style>${potyBannerCSS}</style><a class="py-banner" href="/poty"><span>
     <span class="py-kicker">Sun, 27 Dec · 7:30 pm · Jaigarh Banquet</span>
     <strong>POTY Awards <i>(20 years later)</i></strong>
-    <span>${caption}</span></span>${miniature}<b>View awards →</b></a>`;
+    <span>Nominate or vote ahead of the ceremony. Your vote carries into the 60-second live round for each award.</span></span>${miniature}<b>View awards →</b></a>`;
 }
 
 export function potyPage(m) {
@@ -193,3 +218,4 @@ export function potyPage(m) {
     <div class="py-update" role="status" hidden></div>
     </div><script src="/poty/client.js" defer></script>`;
 }
+
