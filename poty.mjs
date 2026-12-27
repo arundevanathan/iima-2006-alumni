@@ -57,6 +57,9 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
   ]);
   const names=new Map(roster.map(p=>[p.id,p.name]));
   const label=key=>key.split(':').map(id=>names.get(Number(id))||'Unavailable classmate').join(' & ');
+  // The projector follows the most recent presentation unless a timer is running.
+  const active=rows.find(a=>a.phase==='voting')||rows.filter(a=>['revealed','closed'].includes(a.phase) ||
+    (advance(a) && a.finalists!=='[]')).sort((a,b)=>b.updated-a.updated)[0];
   const awards=rows.map(({category:group,finalists,updated,prepared,...a})=>{
     const early=advance({...a,prepared});
     const picks=JSON.parse(finalists);
@@ -68,7 +71,10 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
     const hold=view==='play' && a.phase==='revealed' ? Math.max(0,Math.min(11000,updated+11000-Date.now())) : 0;
     const reveal=(a.phase==='revealed'&&!hold)||(managing&&a.phase==='closed');
     const candidates=[];
-    if(early){
+    const presenting=early && active?.id===a.id;
+    if(presenting && stage){
+      candidates.push(...picks);
+    }else if(early){
       const keys=new Set(JSON.parse(prepared));
       for(const n of noms)if(n.award===a.id)keys.add(n.candidate);
       for(const key of keys)candidates.push({key,label:groupName(a.kind,key)||label(key)});
@@ -89,13 +95,12 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
       }
       candidates.push(...[...pool.values()].sort((a,b)=>b.nominations-a.nominations||a.label.localeCompare(b.label)));
     }
-    return {...a,group,hold,phase:early?'early':a.phase,remaining:a.phase==='voting'?Math.max(0,Math.ceil(remaining/1000)):null,
+    return {...a,group,hold,presenting,phase:early?'early':a.phase,remaining:a.phase==='voting'?Math.max(0,Math.ceil(remaining/1000)):null,
       prepared:managing?JSON.parse(prepared).map(key=>({key,label:groupName(a.kind,key)||label(key)})):[],
       choice:a.kind==='section'&&reveal?picks[0]?.key||null:ballot||null,total,
       mine:own?{key:own.candidate,label:label(own.candidate),reason:own.reason}:null,
       candidates:candidates.map(c=>({nominations:0,reasons:[],votes:null,winner:false,selected:true,...c}))};
   });
-  const active=rows.find(a=>a.phase==='voting')||rows.filter(a=>['revealed','closed'].includes(a.phase)).sort((a,b)=>b.updated-a.updated)[0];
   return {view,host,groups,awards,people:roster,stamp,notice,
     focus:stage ? active?.id||0 : awards.some(a=>a.id===focus)?focus:active?.id||awards.find(a=>a.phase==='nominations')?.id||awards[0]?.id||0};
 }
@@ -123,7 +128,8 @@ export async function potyAction(ctx,f) {
   const crossed=action==='vote' && a?.phase==='voting' && a.prepared!=='[]' && a.version===version+1 && f.get('advance')==='yes';
   if(action!=='create'&&(!a||(!crossed&&a.version!==version)))return stale();
   const early=a && advance(a);
-  if(early && !['nominate','vote','start'].includes(action))return stale();
+  if(action==='present' && !early)return stale();
+  if(early && !['nominate','vote','start','present'].includes(action))return stale();
   if(action==='create'||action==='edit'){
     const title=clean(f,'title'),description=clean(f,'description'),group=f.get('group'),kind=f.get('kind')||a?.kind;
     if(a && kind!==a.kind && a.prepared!=='[]')return fail('Remove prepared nominees before changing the award type.');
@@ -143,11 +149,11 @@ export async function potyAction(ctx,f) {
   }
   if(action==='archive')return changed(await one(`UPDATE poty_awards SET phase='archived',version=version+1,updated=?
     WHERE id=? AND version=? AND phase='draft' RETURNING id`,now,id,version),'Draft removed.');
-  if(['prepare','unprepare','start','restart'].includes(action)){
+  if(['prepare','unprepare','start','restart','present'].includes(action)){
     if(!polled(a.kind))return stale();
     const keys=JSON.parse(a.prepared);
     const roster=new Map((await all(rosterSQL)).map(person=>[String(person.id),person.name]));
-    if(action==='start'||action==='restart'){
+    if(action==='start'||action==='restart'||action==='present'){
       const restart=action==='restart';
       if(!early && a.phase!==(restart?'closed':'draft'))return stale();
       const extra=early?await all('SELECT candidate FROM poty_nominations WHERE award=? ORDER BY rowid',id):[];
@@ -155,6 +161,14 @@ export async function potyAction(ctx,f) {
       if(slate.length<2)return fail('Add at least two nominees to start voting.');
       if(!slate.every(k=>groupName(a.kind,k)||k.split(':').every(i=>roster.has(i))))return fail('A nominee is no longer available. Check the list first.');
       const finalists=slate.map(key=>({key,label:groupName(a.kind,key)||key.split(':').map(i=>roster.get(i)).join(' & ')}));
+      if(action==='present'){
+        // Store a display snapshot only. Keep open ballots and their version valid.
+        const shown=await one(`UPDATE poty_awards SET updated=${clock},finalists=?
+          WHERE id=? AND version=? AND phase='shortlist' AND prepared!='[]'
+          AND NOT EXISTS(SELECT 1 FROM poty_awards WHERE phase='voting') RETURNING id`,
+          JSON.stringify(finalists),id,version);
+        return shown?saved('On the projector. The timer has not started.'):fail('Wait for the current vote to finish, then try again.');
+      }
       const row=await one(`UPDATE poty_awards SET phase='voting',version=version+1,updated=${clock},finalists=?
         WHERE id=? AND version=? AND phase=?
           AND ((?=1 AND (SELECT count(*) FROM poty_nominations WHERE award=?)=?)
