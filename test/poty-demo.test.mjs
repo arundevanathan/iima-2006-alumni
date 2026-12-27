@@ -80,3 +80,23 @@ test('sample vote expires from a preset, a shortlist or a host-prepared draft',(
     assert.ok(!session.expire());
   }
 });
+
+
+test('the real projector keeps individual scores sealed until a host reveals them',()=>{
+  const ballot={id:1,kind:'pair',title:'Best pair',description:'Two friends',total:27,remaining:42,
+    candidates:[{key:'1:2',label:'A & B',votes:20,winner:true},{key:'group:Test',label:'Test',votes:7}]};
+  const show=phase=>potyPage({live:true,view:'stage',host:true,stagePhotos:{1:'/media/portrait/1?w=480',2:'/media/seed/2?w=480'},awards:[{...ballot,phase}],focus:1});
+  assert.match(show('early'),/Scan to vote/);
+  assert.match(show('voting'),/27 votes cast/);
+  assert.match(show('voting'),/data-countdown>42/);
+  assert.match(show('voting'),/media\/portrait\/1/);
+  assert.match(show('voting'),/media\/seed\/2/);
+  for(const phase of ['voting','closed']){
+    assert.doesNotMatch(show(phase),/class="ps-chart|class="ps-finale|20 votes|data-replay/);
+  }
+  assert.match(show('revealed'),/class="ps-chart/);
+  assert.match(show('revealed'),/20 votes/);
+  assert.match(show('revealed'),/data-replay/);
+  ballot.candidates[1].winner=true;
+  assert.match(show('revealed'),/Joint winners/);
+});
