@@ -319,3 +319,20 @@ test('pair nominations deduplicate reversed pairs and preserve group and early v
   assert.equal(live.total,2);
   assert.deepEqual(live.candidates.map(c=>c.key),['1:2','group:Test Group','2:333']);
 });
+
+test('a phone waits for the projector reveal, then gets the same winner',async()=>{
+  const {host,second,stage,sqlite}=setup();
+  for (const first of [1,2]) await act(host,1,'prepare',{first});
+  await act(host,1,'start');
+  await act(second,1,'vote',{key:2});
+  await phase(host,1,'closed');
+  await phase(host,1,'revealed');
+  const waiting=await award(second,1);
+  assert.ok(waiting.hold>0);
+  verifyHiddenVotes(waiting);
+  assert.equal((await award(stage,1)).candidates.find(c=>c.winner).key,'2');
+  sqlite.exec('UPDATE poty_awards SET updated=updated-12000 WHERE id=1');
+  const shown=await award(second,1);
+  assert.equal(shown.hold,0);
+  assert.equal(shown.candidates.find(c=>c.winner).key,'2');
+});
