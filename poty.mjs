@@ -4,6 +4,9 @@ const kinds=['single','pair','dorm_pct','dorm_count','section'];
 const polled=kind=>kind==='single'||kind==='pair';
 // A preloaded pair ballot can also include a whole group without dummy roster records.
 const groupName=(kind,key)=>kind==='pair' && /^group:[^\x00-\x1f]{1,80}$/u.test(key) ? key.slice(6).trim() : '';
+// A shortlist with a prepared slate is open to advance votes and additions.
+// The ordinary host-only shortlist has no prepared slate.
+const advance=a=>a.phase==='shortlist' && polled(a.kind) && a.prepared!=='[]';
 const rosterSQL=`SELECT r.id,r.name,r.nickname,r.dorm FROM roster r LEFT JOIN members m ON r.id=m.id
   WHERE lower(trim(r.name))<>'sachin kumar suman' AND coalesce(m.suspended,0)=0 ORDER BY r.name COLLATE NOCASE`;
 const dormSQL=`SELECT trim(r.dorm) AS dorm,count(*) AS size,sum(CASE WHEN t.status='attending' THEN 1 ELSE 0 END) AS attending
@@ -46,7 +49,8 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
       WHERE phase!='archived' AND (?=1 OR phase!='draft') ORDER BY id`,+managing),
     stage?[]:all(rosterSQL),
     stage?[]:all(`SELECT award,candidate,reason,(member=?) AS own FROM poty_nominations
-      WHERE member=? OR ?=1`,me,me,+managing),
+      WHERE member=? OR ?=1 OR award IN
+        (SELECT id FROM poty_awards WHERE phase='shortlist' AND prepared!='[]')`,me,me,+managing),
     all(`SELECT award,candidate,count(*) AS n FROM poty_votes GROUP BY award,candidate`),
     stage?[]:all('SELECT award,candidate FROM poty_votes WHERE member=?',me),
     managing?all(dormSQL):[]
@@ -54,6 +58,7 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
   const names=new Map(roster.map(p=>[p.id,p.name]));
   const label=key=>key.split(':').map(id=>names.get(Number(id))||'Unavailable classmate').join(' & ');
   const awards=rows.map(({category:group,finalists,updated,prepared,...a})=>{
+    const early=advance({...a,prepared});
     const picks=JSON.parse(finalists);
     const own=noms.find(n=>n.award===a.id&&n.own);
     const ballot=mine.find(v=>v.award===a.id)?.candidate;
@@ -61,7 +66,11 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
     const total=[...counts.values()].reduce((sum,n)=>sum+n,0);
     const reveal=a.phase==='revealed'||(managing&&a.phase==='closed');
     const candidates=[];
-    if(!polled(a.kind)) {
+    if(early){
+      const keys=new Set(JSON.parse(prepared));
+      for(const n of noms)if(n.award===a.id)keys.add(n.candidate);
+      for(const key of keys)candidates.push({key,label:groupName(a.kind,key)||label(key)});
+    }else if(!polled(a.kind)) {
       if(reveal)candidates.push(...picks);
       else if(managing&&a.phase==='draft'&&a.kind!=='section')candidates.push(...dormStandings(dorms,a.kind));
     }else if(['voting','closed','revealed'].includes(a.phase)){
@@ -78,7 +87,7 @@ export async function potyModel({one,all,view,me,host,focus,notice=''}) {
       }
       candidates.push(...[...pool.values()].sort((a,b)=>b.nominations-a.nominations||a.label.localeCompare(b.label)));
     }
-    return {...a,group,remaining:a.phase==='voting'?Math.max(0,Math.ceil(remaining/1000)):null,
+    return {...a,group,phase:early?'early':a.phase,remaining:a.phase==='voting'?Math.max(0,Math.ceil(remaining/1000)):null,
       prepared:managing?JSON.parse(prepared).map(key=>({key,label:groupName(a.kind,key)||label(key)})):[],
       choice:a.kind==='section'&&reveal?picks[0]?.key||null:ballot||null,total,
       mine:own?{key:own.candidate,label:label(own.candidate),reason:own.reason}:null,
@@ -108,7 +117,11 @@ export async function potyAction(ctx,f) {
   }
   if(action==='start'||action==='restart'||(action==='phase'&&f.get('next')==='voting'))await closeExpired(one);
   const a=id?await one("SELECT * FROM poty_awards WHERE id=? AND phase!='archived'",id):null;
-  if(action!=='create'&&(!a||a.version!==version))return stale();
+  // An advance vote posted as the host starts the timer is still a valid live vote.
+  const crossed=action==='vote' && a?.phase==='voting' && a.prepared!=='[]' && a.version===version+1 && f.get('advance')==='yes';
+  if(action!=='create'&&(!a||(!crossed&&a.version!==version)))return stale();
+  const early=a && advance(a);
+  if(early && !['nominate','vote','start'].includes(action))return stale();
   if(action==='create'||action==='edit'){
     const title=clean(f,'title'),description=clean(f,'description'),group=f.get('group'),kind=f.get('kind')||a?.kind;
     if(a && kind!==a.kind && a.prepared!=='[]')return fail('Remove prepared nominees before changing the award type.');
@@ -134,15 +147,18 @@ export async function potyAction(ctx,f) {
     const roster=new Map((await all(rosterSQL)).map(person=>[String(person.id),person.name]));
     if(action==='start'||action==='restart'){
       const restart=action==='restart';
-      if(a.phase!==(restart?'closed':'draft'))return stale();
-      const slate=restart?JSON.parse(a.finalists).map(c=>c.key):keys;
+      if(!early && a.phase!==(restart?'closed':'draft'))return stale();
+      const extra=early?await all('SELECT candidate FROM poty_nominations WHERE award=? ORDER BY rowid',id):[];
+      const slate=restart?JSON.parse(a.finalists).map(c=>c.key):[...new Set([...keys,...extra.map(n=>n.candidate)])];
       if(slate.length<2)return fail('Add at least two nominees to start voting.');
       if(!slate.every(k=>groupName(a.kind,k)||k.split(':').every(i=>roster.has(i))))return fail('A nominee is no longer available. Check the list first.');
       const finalists=slate.map(key=>({key,label:groupName(a.kind,key)||key.split(':').map(i=>roster.get(i)).join(' & ')}));
       const row=await one(`UPDATE poty_awards SET phase='voting',version=version+1,updated=${clock},finalists=?
-        WHERE id=? AND version=? AND phase=? AND NOT EXISTS(SELECT 1 FROM poty_votes WHERE award=?)
+        WHERE id=? AND version=? AND phase=?
+          AND ((?=1 AND (SELECT count(*) FROM poty_nominations WHERE award=?)=?)
+            OR (?=0 AND NOT EXISTS(SELECT 1 FROM poty_votes WHERE award=?)))
           AND NOT EXISTS(SELECT 1 FROM poty_awards WHERE phase='voting') RETURNING id`,
-        JSON.stringify(finalists),id,version,a.phase,id);
+        JSON.stringify(finalists),id,version,a.phase,+early,id,extra.length,+early,id);
       return row?saved('Voting is open for 60 seconds.'):fail('Check for another open vote or an updated ballot.');
     }
     if(a.phase!=='draft')return stale();
@@ -165,13 +181,24 @@ export async function potyAction(ctx,f) {
   }
   // Phase and version must still match at the instant of each write, even when a host closes a round concurrently.
   if(action==='nominate'){
-    if(a.phase!=='nominations')return stale();
+    if(!early && a.phase!=='nominations')return stale();
     const pair=a.kind==='pair',ids=[number(f.get('first'))];
     if(pair)ids.push(number(f.get('second')));
     const reason=clean(f,'reason');
     if(reason.length>160||/[\x00-\x1f]/.test(reason))return fail('Keep the reason to 160 characters.');
     if(ids.includes(0)||new Set(ids).size!==ids.length)return fail(pair?'Choose two different classmates.':'Choose a classmate.');
     const key=ids.sort((x,y)=>x-y).join(':');
+    if(early){
+      // Additions are append-only since others can immediately vote for them.
+      const row=await one(`INSERT INTO poty_nominations(award,member,candidate,reason)
+        SELECT id,?,?,'' FROM poty_awards WHERE id=? AND version=? AND phase='shortlist' AND prepared!='[]'
+        AND (SELECT count(*) FROM (${rosterSQL}) WHERE id IN (SELECT value FROM json_each(?)))=?
+        AND NOT EXISTS(SELECT 1 FROM json_each(prepared) WHERE value=?)
+        AND NOT EXISTS(SELECT 1 FROM poty_nominations WHERE award=? AND candidate=?)
+        ON CONFLICT(award,member) DO NOTHING RETURNING award`,me,key,id,version,JSON.stringify(ids),ids.length,key,id,key);
+      if(row)return saved('Nominee added to the ballot. Cast your vote separately below.');
+      return fail('Check the latest ballot. Only one new nomination per person per award is allowed, and existing nominees cannot be added twice.');
+    }
     const row=await one(`INSERT INTO poty_nominations(award,member,candidate,reason)
       SELECT id,?,?,? FROM poty_awards WHERE id=? AND version=? AND phase='nominations'
       AND (SELECT count(*) FROM (${rosterSQL}) WHERE id IN (SELECT value FROM json_each(?)))=?
@@ -183,11 +210,19 @@ export async function potyAction(ctx,f) {
     EXISTS(SELECT 1 FROM poty_awards WHERE id=? AND version=? AND phase='nominations') RETURNING award`,me,id,id,version),'Nomination withdrawn.');
   if(action==='vote'){
     const key=clean(f,'key');
+    if(early){
+      const row=await one(`INSERT INTO poty_votes(award,member,candidate)
+        SELECT id,?,? FROM poty_awards WHERE id=? AND version=? AND phase='shortlist' AND prepared!='[]'
+          AND (EXISTS(SELECT 1 FROM json_each(prepared) WHERE value=?)
+            OR EXISTS(SELECT 1 FROM poty_nominations WHERE award=? AND candidate=?))
+        ON CONFLICT(award,member) DO UPDATE SET candidate=excluded.candidate RETURNING award`,me,key,id,version,key,id,key);
+      return changed(row,'Vote saved. It counts in the final result. You can change it until the live round ends.');
+    }
     const vote=await one(`INSERT INTO poty_votes(award,member,candidate)
       SELECT id,?,? FROM poty_awards WHERE id=? AND version=? AND phase='voting'
       AND updated+${duration}>${clock}
       AND EXISTS(SELECT 1 FROM json_each(finalists) WHERE json_extract(value,'$.key')=?)
-      ON CONFLICT(award,member) DO UPDATE SET candidate=excluded.candidate RETURNING award`,me,key,id,version,key);
+      ON CONFLICT(award,member) DO UPDATE SET candidate=excluded.candidate RETURNING award`,me,key,id,a.version,key);
     if(!vote && (a.phase==='closed'||a.phase==='voting'&&a.updated+duration<=now))return fail('Time’s up. Voting has closed.');
     return changed(vote,'Vote saved. You can change it while the poll is open.');
   }
@@ -196,7 +231,7 @@ export async function potyAction(ctx,f) {
   let finalists=a.finalists;
   if(polled(a.kind)){
     if(a.phase==='voting'&&next==='shortlist'){
-      const stopped=await one(`UPDATE poty_awards SET phase=CASE WHEN prepared='[]' THEN 'shortlist' ELSE 'draft' END,finalists='[]',updated=?,version=version+1
+      const stopped=await one(`UPDATE poty_awards SET phase=CASE WHEN prepared='[]' OR EXISTS(SELECT 1 FROM poty_nominations WHERE award=poty_awards.id) THEN 'shortlist' ELSE 'draft' END,finalists='[]',updated=?,version=version+1
         WHERE id=? AND version=? AND phase='voting' AND NOT EXISTS(SELECT 1 FROM poty_votes WHERE award=?) RETURNING id`,now,id,version,id);
       return stopped?saved('Empty vote cancelled.'):fail('Voting has already started. Close the poll to preserve the votes.');
     }
@@ -228,3 +263,4 @@ export async function potyAction(ctx,f) {
   if(!row&&next==='draft')return fail('This award already has nominations. Keep them for the shortlist.');
   return changed(row,({draft:'Returned to drafts.',nominations:'Nominations are open.',shortlist:'Nominations closed. Choose the finalists.',voting:'The poll is live.',closed:'Results locked. Reveal them when you’re ready.',revealed:'Results revealed.'})[next]);
 }
+

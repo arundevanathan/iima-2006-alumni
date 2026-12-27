@@ -99,7 +99,7 @@ const client=preview=>String.raw`
 `:String.raw`
   const screen=root.querySelector('[data-screen]');
   const note=root.querySelector('.py-update');
-  if(location.pathname==='/poty'&&!location.hash&&root.querySelector('input[name=action][value=vote]'))
+  if(location.pathname==='/poty'&&!location.hash&&root.querySelector('[data-countdown]')&&root.querySelector('input[name=action][value=vote]'))
     root.querySelector('#poty')?.scrollIntoView();
   async function read(url){
     const r=await fetch(url,{cache:'no-store'});
@@ -136,7 +136,7 @@ const client=preview=>String.raw`
       } else if(location.pathname==='/poty'&&active&&!root.querySelector('form:focus-within,details[open]')&&!dirty){
         // A new round takes a waiting phone straight to the ballot, even from an old award URL.
         location.replace('/poty?id='+active+'#poty');
-      } else if(root.querySelector('input[name=action][value=vote]')&&!active){
+      } else if(root.querySelector('#poty [data-countdown]')&&root.querySelector('input[name=action][value=vote]')&&!active){
         location.reload();
       } else if(dirty || root.querySelector('details[open],input:focus,select:focus,textarea:focus')){
         note.innerHTML='New activity. <button type="button">Discard edits &amp; refresh</button>';
@@ -163,3 +163,4 @@ const client=preview=>String.raw`
 `;
 export const potyClient=client(false);
 export const potyDemoClient=client(true);
+
