@@ -13,6 +13,7 @@ const client=preview=>String.raw`
     const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
     for(const counter of root.querySelectorAll('[data-countdown]')){
       if(counter.textContent!==String(seconds))counter.textContent=seconds;
+      counter.closest('.ps-clock')?.classList.toggle('is-ending',seconds<=10);
     }
     if(seconds===0){
       deadline=0;
@@ -67,7 +68,7 @@ const client=preview=>String.raw`
     const button=root.querySelector('[data-screen]');
     if(button)button.textContent=document.fullscreenElement?'Exit full screen':'Full screen';
   });
-  let dirty=false, stopped=false, timer;
+  let dirty=false, timer;
   root.addEventListener('input',()=>{dirty=true});
   root.addEventListener('submit',event=>{
     const form=event.target;
@@ -99,25 +100,66 @@ const client=preview=>String.raw`
 `:String.raw`
   const screen=root.querySelector('[data-screen]');
   const note=root.querySelector('.py-update');
-  if(location.pathname==='/poty'&&!location.hash&&root.querySelector('[data-countdown]')&&root.querySelector('input[name=action][value=vote]'))
+  const hold=root.querySelector('[data-hold]');
+  if(hold)setTimeout(()=>location.reload(),Number(hold.dataset.hold)+150);
+  if(screen){
+    const fallback=img=>{if(img?.matches?.('.ps-face img'))img.hidden=true;};
+    root.addEventListener('error',event=>fallback(event.target),true);
+    root.querySelectorAll('.ps-face img').forEach(img=>{if(img.complete&&!img.naturalWidth)fallback(img)});
+    root.addEventListener('click',event=>{
+      const show=root.querySelector('.ps-show');
+      if(event.target.closest('[data-bars]')){
+        const scores=show.classList.toggle('show-bars');
+        event.target.textContent=scores?'Show winner':'Show scores';
+      }
+      if(event.target.closest('[data-replay]')){
+        show.classList.remove('show-bars');
+        const bars=show.querySelector('[data-bars]');
+        if(bars)bars.textContent='Show scores';
+        const reveal=show.querySelector('.ps-reveal');
+        reveal.replaceWith(reveal.cloneNode(true));
+      }
+    });
+  }
+  if(location.pathname==='/poty'&&!location.hash&&root.querySelector('#poty [data-countdown]')&&root.querySelector('input[name=action][value=vote]'))
     root.querySelector('#poty')?.scrollIntoView();
   async function read(url){
-    const r=await fetch(url,{cache:'no-store'});
+    const cancel=new AbortController();
+    const timeout=setTimeout(()=>cancel.abort(),8000);
+    let r;
+    try{r=await fetch(url,{cache:'no-store',signal:cancel.signal});}
+    finally{clearTimeout(timeout);}
+    if(r.redirected && new URL(r.url).pathname==='/signin'){location.reload();throw Error();}
     if(!r.ok||r.redirected) throw Error();
     return r;
   }
   let polling=false;
   async function poll(){
-    if(document.hidden || stopped) return;
+    if(document.hidden) return;
     try{
       const sent=Date.now();
       const {stamp,remaining,active}=await (await read('/poty/state')).json();
       const sync=()=>clock(active ? Math.max(1,remaining-(Date.now()-sent)/2) : 0);
       sync();
-      note.hidden=true;
-      if(String(stamp)===root.dataset.stamp) return;
+      if(active && location.pathname==='/poty' && (dirty || root.querySelector('details[open]')) &&
+          (!root.querySelector('#poty [data-countdown]') || Number(root.querySelector('#poty')?.dataset.current)!==active)){
+        const live='/poty?id='+active+'#poty';
+        if(note.dataset.active!==String(active)){
+          const link=document.createElement('a');
+          link.href=live;
+          link.textContent='Live vote now · Open ballot →';
+          link.style.color='inherit';
+          note.replaceChildren(link);
+          note.dataset.active=String(active);
+        }
+        note.hidden=false;
+        return;
+      }
+      delete note.dataset.active;
+      if(String(stamp)===root.dataset.stamp){note.hidden=true;return;}
       const [round,total]=String(stamp).split('-');
       if(round===root.dataset.stamp.split('-')[0] && /^\d+$/.test(total)){
+        note.hidden=true;
         for(const counter of root.querySelectorAll('[data-turnout]')){
           counter.textContent=total+(total==='1'?' vote':' votes')+' cast';
         }
@@ -129,11 +171,12 @@ const client=preview=>String.raw`
         const page=new DOMParser().parseFromString(await (await read(location.href)).text(),'text/html');
         const fresh=page.querySelector('.py-stage');
         if(!fresh) throw Error();
+        note.hidden=true;
         fresh.querySelector('.py-stage-controls').remove();
         screen.closest('.py-stage').replaceChildren(screen.parentElement,...fresh.children);
         root.dataset.stamp=page.querySelector('.py').dataset.stamp;
         sync();
-      } else if(location.pathname==='/poty'&&active&&!root.querySelector('form:focus-within,details[open]')&&!dirty){
+      } else if(location.pathname==='/poty'&&active&&!dirty){
         // A new round takes a waiting phone straight to the ballot, even from an old award URL.
         location.replace('/poty?id='+active+'#poty');
       } else if(root.querySelector('#poty [data-countdown]')&&root.querySelector('input[name=action][value=vote]')&&!active){
@@ -142,9 +185,9 @@ const client=preview=>String.raw`
         note.innerHTML='New activity. <button type="button">Discard edits &amp; refresh</button>';
         note.querySelector('button').onclick=()=>location.reload();
         note.hidden=false;
-        stopped=true;
       } else location.reload();
     }catch{
+      delete note.dataset.active;
       note.textContent='Live updates paused. Reconnecting…';
       note.hidden=false;
     }
