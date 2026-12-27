@@ -1,3 +1,4 @@
+import {projector,projectorCSS} from './poty-stage.mjs';
 import {potyCSS, potyBannerCSS} from './poty-style.mjs';
 
 // Self-contained so the isolated rehearsal can render the same components in the browser.
@@ -70,9 +71,9 @@ function manage(groups,a) {
     `<p><b>${count(a.total,'early vote')} · ${count(a.candidates.length,'nominee')}</b> · <a href="${jump('host',a.id)}">Refresh</a></p>
     <p>Starting the live round closes nominations for this award. Early votes carry over. Everyone gets 60 seconds to vote or change their choice.</p>`,
     'Start 60-second vote','Close nominations and start the 60-second round for “'+a.title+'”? Early votes count.')+results(a,false);
-  if (a.phase==='revealed') return outcome(a);
+  if (a.phase==='revealed') return (model.live?'<p class="py-note">Allow 10 seconds for the projector reveal before starting the next round.</p>':'') + outcome(a);
   if (a.phase==='closed'&&popular(a)&&a.total===0)return hostForm(a,'restart',`<p>No votes came in. Restart with the same finalists.</p>${results(a,false)}<p class="py-kicker">${audience}</p>`,'Restart 60-second vote',confirmStart);
-  if (a.phase==='closed') return step(a,'revealed','Reveal winner','', demo?'Reveal this sample result?':model.live?'Reveal this winner to the entire batch?':'Publish the result for “'+a.title+'” for the five organisers?')+outcome(a,true);
+  if (a.phase==='closed') return step(a,'revealed','Reveal winner',model.live?'<p>Ready for the countdown? The projector will announce the winner first.</p>':'', demo?'Reveal this sample result?':model.live?'Start the projector reveal for the entire batch?':'Publish the result for “'+a.title+'” for the five organisers?')+outcome(a,true);
   if (a.phase==='draft') {
     let start;
     if (popular(a)) start=prepare(a);
@@ -135,11 +136,11 @@ function play(people,a) {
     case 'nominations': return nominate(people,a);
     case 'shortlist': return '<p>Nominations are in. The hosts are picking the finalists.</p>';
     case 'voting': return countdown(a)+form('play',a,'vote',`
-      <p>${a.choice?'✓ Your vote counts. You can change it until the timer runs out.':'Choose one finalist.'} · ${turnout(a)}</p>
+      <p>${a.choice?'✓ Your vote is saved. Change it before time runs out.':'Pick one nominee and tap Cast vote.'} · ${turnout(a)}</p>
       ${a.candidates.map(c=>`<label class="py-row"><input type="radio" name="key" required value="${e(c.key)}"${c.key===a.choice?' checked':''}>${candidate(c,a.kind)}</label>`).join('')}`,
       a.choice?'Update vote':'Cast vote');
     case 'closed': return (popular(a)&&a.total===0?'<p>No votes were cast. Watch for a new round.</p>':'<p>The result is sealed. Watch for the reveal.</p>')+(popular(a)?results(a,false):'');
-    case 'revealed': return outcome(a);
+    case 'revealed': return a.hold?`<p role="status" data-hold="${a.hold}">Watch the big screen! The winner will appear here in a few seconds.</p>`:outcome(a);
     default: return '<p>Nominations haven’t opened yet.</p>';
   }
 }
@@ -187,7 +188,7 @@ function desk(m,a) {
     <div class="py-list"><h2>${e(a.group)}</h2>
       ${awards.filter(b=>a.group===b.group).map(b=>`<a href="${jump(view,b.id)}"${a===b?' aria-current="true"':''}>${e(b.title)}<small>${b.phase==='nominations'&&b.mine?'✓ Nominated':b.phase==='draft'&&b.prepared?.length?b.prepared.length+' preloaded':status(b)}</small></a>`).join('')}
     </div>
-    <div id="poty" class="py-card">
+    <div id="poty" class="py-card" data-current="${a.id}">
       ${demo?'<a class="py-return" href="#preview">↑ Preview · Sample data</a>':''}
       ${m.notice?`<p class="py-note" role="status">${e(m.notice)}</p>`:''}
       <label class="py-switch">Choose an award<select data-award>${groups.map((g,i)=>links[i].length?`<optgroup label="${e(g)}">${options(links[i].map(b=>[jump(view,b.id),b.title+' · '+status(b)]),jump(view,a.id))}</optgroup>`:'').join('')}</select></label>
@@ -213,9 +214,9 @@ export function potyBanner() {
 }
 
 export function potyPage(m) {
-  return `<style>${potyCSS}</style><div class="py" data-stamp="${String(m.stamp).replace(/[^0-9-]/g,"")}">
-    ${renderPoty(m)}
+  return `<style>${potyCSS}${m.view==='stage'?projectorCSS:''}</style><div class="py" data-stamp="${String(m.stamp).replace(/[^0-9-]/g,"")}">
+    ${m.view==='stage'?projector(m):renderPoty(m)}
     <div class="py-update" role="status" hidden></div>
-    </div><script src="/poty/client.js" defer></script>`;
+    </div><script src="/poty/client.js?v=ceremony" defer></script>`;
 }
 
