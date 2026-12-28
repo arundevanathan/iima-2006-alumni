@@ -836,6 +836,9 @@ p,dd,.memory-quote{text-wrap:pretty}
 .photos-of-you figcaption{display:flex;justify-content:space-between;align-items:center;gap:.5rem;font-size:.82rem;color:var(--muted);margin-top:.35rem}.photos-of-you figcaption form{margin:0}
 
 /* The whole gallery as a download, above everything else on "Photos of you". */
+.your-photos-link{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin:0 0 1.2rem;padding:.9rem 1.2rem;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--brick);border-radius:10px;text-decoration:none}
+.your-photos-link strong{display:block;font-size:1.1rem}.your-photos-link small{color:var(--muted);font-size:.9rem}
+.your-photos-link:hover{border-color:var(--brick)}
 .gallery-download{margin:0 0 1.4rem;padding:1.1rem 1.2rem;background:var(--paper);border:1px solid var(--line);border-radius:10px}
 .gallery-download h2{margin:0 0 .7rem;font-size:1.25rem}.gallery-download p{margin:.7rem 0 0;color:var(--muted);font-size:.92rem}
 .gallery-download-buttons{display:flex;flex-wrap:wrap;gap:.6rem}

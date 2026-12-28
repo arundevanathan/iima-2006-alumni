@@ -16,10 +16,8 @@ test('the event allowlist controls banners, links, deep routes, scripts, forms a
     assert.equal((await call(path)).status,303);
   }
   for(const path of ['/poty/action','/spotlight/submission'])assert.equal((await call(path,admin,{action:'openAll'})).status,404);
-  for(const path of ['/','/reunion','/people']){
-    const html=await body(await call(path,participant));
-    assert.match(html,/href="\/poty"/);assert.match(html,/href="\/spotlight"/);
-  }
+  const reunion=await body(await call('/reunion',participant));
+  assert.match(reunion,/href="\/poty"/);assert.match(reunion,/href="\/spotlight"/);
   assert.match(await body(await call('/poty/host',participant)),/Sabse Gyaani/);
   assert.equal((await call('/poty/action',participant,{action:'openAll',view:'host'})).status,303);
   assert.match(await body(await call('/poty',participant)),/Submit nomination/);

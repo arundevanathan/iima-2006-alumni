@@ -3,19 +3,23 @@ import assert from 'node:assert/strict';
 import {fixture,body} from './fixture.mjs';
 import {settings} from '../tnite-studio.mjs';
 
-const routes=[['lsd','LSD'],['tnite','T-NITE Wars']];
+const routes=[['lsd','LSD']];
+// Pages that stay live but are deliberately absent from every menu.
+const hidden=['reunion','spotlight','poty','tnite','time-capsule'];
 function nav(html) {
   const [desktop,desktopMore='']=(html.split('<div class="desktop-menu">')[1]||'').split('<details class="nav-more">');
   const mobile=html.split('aria-label="Mobile navigation">')[1]?.split('</nav>')[0]||'';
   const [mobileTabs,more='']=mobile.split('<details class="nav-more">');
   return {desktop,desktopMore,mobileTabs,more};
 }
-function links(html,{lsd=false,tnite=false,active}={}) {
+function links(html,{lsd=false,active}={}) {
   const {desktop,desktopMore,mobileTabs,more}=nav(html);
+  for (const name of hidden) for (const part of [desktop,desktopMore.split('</details>')[0],mobileTabs,more])
+    assert.ok(!part.includes(`href="/${name}"`),`${name} is back in a menu`);
   for (const [name,label] of routes) {
     const href=`href="/${name}"`;
     assert.ok(!mobileTabs.includes(href),`${name} added to the mobile tab bar`);
-    if (!({lsd,tnite})[name]) {
+    if (!({lsd})[name]) {
       assert.ok(!desktop.includes(href),`Unexpected desktop ${name} link`);
       assert.ok(!desktopMore.includes(href),`Unexpected desktop More ${name} link`);
       assert.ok(!more.includes(href),`Unexpected mobile ${name} link`);
@@ -48,10 +52,10 @@ test('private menu tabs match Home feature cards, without widening author or adm
   const home=await body(await call('/',editor,null,{Accept:'text/html'}));
   assert.match(home,/<a href="\/lsd" class="lsd-action">Read the journal/);
   assert.match(home,/<main>[\s\S]*href="\/tnite"/);
-  links(home,{lsd:true,tnite:true});
-  links(await body(await call('/people',editor)),{lsd:true,tnite:true});
-  links(await body(await call('/lsd',editor)),{lsd:true,tnite:true,active:'lsd'});
-  links(await body(await call('/tnite',editor)),{lsd:true,tnite:true,active:'tnite'});
+  links(home,{lsd:true});
+  links(await body(await call('/people',editor)),{lsd:true});
+  links(await body(await call('/lsd',editor)),{lsd:true,active:'lsd'});
+  links(await body(await call('/tnite',editor)),{lsd:true});
   for (const blocked of [author,otherAdmin]) {
     const html=await body(await call('/',blocked));
     assert.doesNotMatch(html,/Read the journal|href="\/tnite"/);
@@ -77,9 +81,9 @@ test('published features appear independently and follow changes to state',async
   links(await body(await call('/people',classmate)),{lsd:true});
   sqlite.prepare("UPDATE tnite_state SET live=?,action='publish',revision=1,actor=1,changed=0")
     .run(JSON.stringify(settings('{}',[])));
-  links(await body(await call('/reunion',classmate)),{lsd:true,tnite:true});
+  links(await body(await call('/reunion',classmate)),{lsd:true});
   const home=await body(await call('/',classmate));
-  links(home,{lsd:true,tnite:true});
+  links(home,{lsd:true});
   assert.doesNotMatch(home,/Enter T-NITE Wars|<section class="tn-studio-teaser"/);
   assert.match(home,/class="winners"[\s\S]*class="giving-teaser"[\s\S]*class="lsd-teaser"/);
   assert.equal((await call('/tnite',classmate)).status,200);
@@ -87,11 +91,26 @@ test('published features appear independently and follow changes to state',async
   assert.equal((await call('/tnite/volunteers',classmate)).status,404);
   assert.equal((await call('/tnite')).headers.get('Location'),'/signin?next=%2Ftnite');
   links(await body(await call('/lsd/memoir',classmate,null,{'Sec-Purpose':'prefetch'})),
-    {lsd:true,tnite:true,active:'lsd'});
+    {lsd:true,active:'lsd'});
   sqlite.exec("UPDATE literary_access SET audience='reviewers' WHERE id=1");
-  links(await body(await call('/tnite',classmate)),{tnite:true,active:'tnite'});
+  links(await body(await call('/tnite',classmate)),{});
   sqlite.exec("UPDATE tnite_state SET live=NULL,action='save',revision=2,actor=1");
   links(await body(await call('/',classmate)));
+});
+
+test('Memories opens with a link to Photos of you',async()=>{
+  const {call,session}=fixture();
+  const html=await body(await call('/memories',await session(2,'f600')));
+  assert.match(html.split('<main>')[1],/^<h1>Memories<\/h1><a class="your-photos-link" href="\/photos-of-you">/);
+});
+
+test('pages left out of the menu still open directly, and organisers keep their review link',async()=>{
+  const {sqlite,call,session}=fixture();
+  const host=await session(2,'f500');
+  sqlite.exec('INSERT INTO reunion_event_access VALUES(2,1)');
+  for (const path of ['/reunion','/spotlight','/poty','/poty/host']) links(await body(await call(path,host)));
+  const {desktopMore,more}=nav(await body(await call('/',host)));
+  for (const menu of [desktopMore,more]) assert.match(menu,/href="\/reunion\/review">Organiser review/);
 });
 
 test('link-only T-NITE accepts attendee and outside signups without listing the feature',async()=>{
