@@ -833,7 +833,7 @@ p,dd,.memory-quote{text-wrap:pretty}
 .gallery-download h2{margin:0 0 .7rem;font-size:1.25rem}.gallery-download p{margin:.7rem 0 0;color:var(--muted);font-size:.92rem}
 .gallery-download-buttons{display:flex;flex-wrap:wrap;gap:.6rem}
 .gallery-download .cta{justify-content:center;min-height:52px;padding:.7rem 1.5rem;font-size:1.05rem;text-align:center;text-decoration:none}
-.gallery-download .cta small{margin-left:.5rem;font-weight:400;font-size:.85rem}
+.gallery-download .cta small{margin-left:.5rem;color:inherit;font-weight:400;font-size:.85rem}
 @media(max-width:600px){.gallery-download .cta{width:100%}}
 
 /* Personal gallery: generous tiles, unobtrusive bulk correction and a full-size browser. */
