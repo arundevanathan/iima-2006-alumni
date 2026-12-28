@@ -703,6 +703,17 @@ export const page={
           const where=n.source==='tagged'?` <a href="${mediaSrc(n.object_key,480)}">view</a>`:'';
           return `<tr><td>${link('/people/'+n.member,n.name)}</td><td>${e(what)}${where}</td><td>${Number(n.agreement).toFixed(2)}</td></tr>`;}).join('')}</tbody></table>`:''}`;
   },
+  galleryDownload(parts){
+    if(!parts.length)return '';
+    const count=(n,word)=>n?`${n} ${word}${n===1?'':'s'}`:'';
+    const holds=part=>[count(part.photos,'photo'),count(part.videos,'video')].filter(Boolean).join(' and ');
+    const total={photos:parts.reduce((n,part)=>n+part.photos,0),videos:parts.reduce((n,part)=>n+part.videos,0)};
+    const split=parts.length>1;
+    return `<section class="gallery-download" aria-label="Download my photos and videos">
+      ${split?'<h2>Download my photos and videos</h2>':''}
+      <div class="gallery-download-buttons">${parts.map((part,i)=>`<a class="cta cta-primary" href="/photos-of-you.zip${split?'?part='+(i+1):''}" download>${split?`Part ${i+1} of ${parts.length}<small>${holds(part)}</small>`:'Download my photos and videos'}</a>`).join('')}</div>
+      <p>${holds(total)} of you, in full quality, as ${split?parts.length+' ZIP files':'a ZIP file'}. On a phone, open ${split?'each one':'it'} in Files, then save what you want to your gallery.</p></section>`;
+  },
   photosOfYou(list,removed=0,galaxy=false){
     const galaxyLink=galaxy?'<p class="galaxy-link"><a href="/galaxy">Who were you always photographed with?</a></p>':'';
     if(!list.length)return galaxyLink+(removed>0?`<p role="status">Removed ${removed} ${removed===1?'tag':'tags'} from your gallery.</p>`:'')+'<p class="sub">No photos of you yet. When batchmates share photos you’re in, they’ll appear here.</p>';

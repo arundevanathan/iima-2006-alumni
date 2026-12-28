@@ -25,6 +25,7 @@ import {personalizeReminder,reminderScript} from './reunion-reminder.mjs';
 import {studioCSS,studioHTML,studioJS,studioScript} from './memory-wall-studio.mjs';
 import {candidateSQL,wallCoverage,wallDetails,wallLayouts,wallSize} from './memory-wall-selection.mjs';
 import {downloadWall,photoType} from './memory-wall-download.mjs';
+import {galleryParts,galleryZip} from './gallery-download.mjs';
 import {isMemorial, loadTribute, memorialPhotos} from './memorial.mjs';
 import { render, signIn, page, form, field, escape, whatsappRequirements, whatsappUnlock, reunionCatchups, siteCSS, siteCSSVersion } from './views.mjs';
 import { fonts } from './fonts.mjs';
@@ -1430,7 +1431,13 @@ async function route(req, env, record, setViewer, ctx) {
     return show(title,galaxyPage({slice:viewerSlice(snapshot,center.id),map,viewer:me,centerName:center.name,
       uploaded:u.searchParams.get('uploaded')==='1',catchupAvailable:!!meet.available,picked}));
   }
-  if (path==='/photos-of-you' && !post) return await faceSchema(db)?show('Photos of you',page.photosOfYou(await photosOfYou(db,me),Math.max(0,Math.min(300,Number(u.searchParams.get('removed'))||0)),galaxyVisible())):missing();
+  if (path==='/photos-of-you.zip' && !post) return await faceSchema(db)&&await galleryZip(env,me,Number(u.searchParams.get('part')||1))||missing();
+  if (path==='/photos-of-you' && !post) {
+    if (!await faceSchema(db)) return missing();
+    const gallery=await photosOfYou(db,me);
+    return show('Photos of you',page.galleryDownload(await galleryParts(db,gallery))+
+      page.photosOfYou(gallery,Math.max(0,Math.min(300,Number(u.searchParams.get('removed'))||0)),galaxyVisible()));
+  }
   if (path==='/profile') {
     if (!post) {
       const [roster,fields,photos,checks,currentPortrait]=await Promise.all([

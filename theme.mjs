@@ -828,6 +828,14 @@ p,dd,.memory-quote{text-wrap:pretty}
 .photos-of-you figure{margin:0}.photos-of-you img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px;display:block}
 .photos-of-you figcaption{display:flex;justify-content:space-between;align-items:center;gap:.5rem;font-size:.82rem;color:var(--muted);margin-top:.35rem}.photos-of-you figcaption form{margin:0}
 
+/* The whole gallery as a download, above everything else on "Photos of you". */
+.gallery-download{margin:0 0 1.4rem;padding:1.1rem 1.2rem;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+.gallery-download h2{margin:0 0 .7rem;font-size:1.25rem}.gallery-download p{margin:.7rem 0 0;color:var(--muted);font-size:.92rem}
+.gallery-download-buttons{display:flex;flex-wrap:wrap;gap:.6rem}
+.gallery-download .cta{justify-content:center;min-height:52px;padding:.7rem 1.5rem;font-size:1.05rem;text-align:center;text-decoration:none}
+.gallery-download .cta small{margin-left:.5rem;color:inherit;font-weight:400;font-size:.85rem}
+@media(max-width:600px){.gallery-download .cta{width:100%}}
+
 /* Personal gallery: generous tiles, unobtrusive bulk correction and a full-size browser. */
 .personal-gallery-intro{display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .personal-gallery-intro p{margin:.2rem 0;color:var(--muted)}.personal-gallery-intro .personal-gallery-count{font:650 1.25rem var(--serif);color:var(--ink)}
