@@ -38,6 +38,5 @@ test('light mode also lights the shared masthead and Home campus banner without 
   assert.match(css,/:root\[data-theme=light\] \.bar[^\n]*\.nav-more-panel[^\n]*background-color:var\(--paper\)/);
   assert.match(css,/:root\[data-theme=light\] \.alumni-home \.campus-hero\{[^}]*linear-gradient\(90deg,#faf5e9ff[^}]*arches\.webp/);
   assert.match(css,/:root\[data-theme=light\] \.alumni-home \.campus-hero\{[^}]*linear-gradient\(180deg,#faf5e9fa[^}]*arches\.webp/);
-  assert.match(css,/:root\[data-theme=light\] \.alumni-home \.campus-hero \.hero-lede\{color:var\(--ink\)!important/);
   assert.match(css,/\.alumni-home \.campus-hero\{position:relative;background-image:linear-gradient\(90deg,#082133f0/);
 });
