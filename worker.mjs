@@ -21,6 +21,7 @@ import {studio,catalog,settings,teaser} from './tnite-studio.mjs';
 import {standings,invitation,volunteerFamily,boundedVolunteer,volunteerChoice,configuredLeaders,volunteerNames,outsideEligibility,mergeVolunteer} from './tnite.mjs';
 import {orientationRoute} from './orientation-admin.mjs';
 import {cleanPhoto} from './image-orientation.mjs';
+import {dropFiles,duplicatePhotos,duplicateVideo,fillDigests,forgetPhotos,forgetVideo,knownPhotos,photoDigest} from './duplicates.mjs';
 import {photoDecoder} from './photo-decoder.mjs';
 import {personalizeReminder,reminderScript} from './reunion-reminder.mjs';
 import {studioCSS,studioHTML,studioJS,studioScript} from './memory-wall-studio.mjs';
@@ -143,6 +144,7 @@ export default {
     try { await faceCron(env); }
     finally {
       await cleanVideos(env).catch(error=>console.error('clean videos',error?.message));
+      await fillDigests(env).catch(error=>console.error('media digests',error?.message));
       await refreshGalaxy(env);
     }
   },
@@ -1582,7 +1584,7 @@ async function route(req, env, record, setViewer, ctx) {
       await Promise.all(chunk.map(async p=>{try{if(!p.post&&!await env.MEDIA.head(p.object_key))missingObjects.push(p.id);}catch{unknown.push(p.id);}}));
       return json({ready:chunk.map(p=>p.id).filter(id=>!missingObjects.includes(id)&&!unknown.includes(id)),missingObjects,unknown,next:cursor+20<eligible.length?cursor+20:null});
     }
-    const attached=rows.filter(p=>p.post&&p.post!==key); const matches=await all('SELECT DISTINCT u.id,p.post FROM active_uploads u JOIN active_uploads p ON p.owner=u.owner AND p.digest=u.digest AND p.post IS NOT NULL WHERE u.owner=? AND u.id IN (SELECT value FROM json_each(?)) AND p.post<>?',me,JSON.stringify(ids),key);return json({ready,missingObjects,conflicting:ids.filter(id=>!ready.includes(id)),attached:attached.map(p=>({id:p.id,post:p.post})),matches});
+    const attached=rows.filter(p=>p.post&&p.post!==key); return json({ready,missingObjects,conflicting:ids.filter(id=>!ready.includes(id)),attached:attached.map(p=>({id:p.id,post:p.post}))});
   }
   if (path==='/compose/photo' && !post) {
     const row=await one('SELECT object_key,type FROM uploads WHERE id=? AND owner=? AND post IS NULL',u.searchParams.get('id'),me);
@@ -1597,16 +1599,16 @@ async function route(req, env, record, setViewer, ctx) {
     if(previous){if(previous.owner!==me||previous.post)return missing();if(await env.MEDIA.head(previous.object_key))return json({id:photoId});return json({message:'Photo storage missing',unavailablePhotoIds:[photoId]},409);}
     if (!await limit('photo:'+me,60,360)) return new Response('Photo upload limit reached. Try again later.',{status:429});
     if (Number(req.headers.get('Content-Length'))>16*1024*1024) return invalid('Each photo must be 15 MB or smaller.');
-    const file=(await data()).get('photo');
+    const sent=await data(), file=sent.get('photo');
     if (!(file instanceof File) || !file.size || file.size>15*1024*1024) return invalid('Each photo must be 15 MB or smaller.');
-    const clean=cleanPhoto(new Uint8Array(await file.arrayBuffer()));
+    const raw=new Uint8Array(await file.arrayBuffer()), clean=cleanPhoto(raw);
     if (!clean) return invalid('Choose a JPEG or PNG photo.');
     const object='social/'+id();
     await env.MEDIA.put(object,clean.bytes,{httpMetadata:{contentType:clean.type}});
     let inserted;
     try {
       inserted=await one('INSERT OR IGNORE INTO uploads VALUES(?,?,?,?,?,?,NULL,?) RETURNING id',
-        photoId,me,object,clean.type,await hash(clean.bytes),'',now());
+        photoId,me,object,clean.type,await photoDigest(db,clean,raw,str(sent,'source',64)),'',now());
     } finally {
       if (!inserted) await env.MEDIA.delete(object);
     }
@@ -1657,8 +1659,28 @@ async function route(req, env, record, setViewer, ctx) {
         return invalid('One or more photos are unavailable.');
       }
     }
-    const jobs = [sql('INSERT INTO posts(id,author,body,created) VALUES(?,?,?,?)',key,me,body||(photoCount?'Shared a photo.':'Shared a video.'),now())];
-    if (video) jobs.push(...publishVideo(db,video,me,key,'Video shared by '+member.name));
+    // Photos and videos already on the site are left out without a word (docs/operations.md, "Duplicate uploads").
+    const droppedPhotos=await duplicatePhotos(db,postVisible,staged,key), droppedVideo=video?await duplicateVideo(db,postVisible,video):null;
+    const order=staged.filter(photo=>!droppedPhotos.some(p=>p.id===photo)), fresh=[], seen=new Set();
+    for (const [index,image] of files.entries()) {
+      if (image.size>15*1024*1024) return invalid('Each photo must be 15 MB or smaller.');
+      const raw = new Uint8Array(await image.arrayBuffer()), clean = cleanPhoto(raw);
+      if (!clean) return invalid('Choose a JPEG or PNG photo. Re-export unsupported photos as JPEG.');
+      const digest = await photoDigest(db,clean,raw);
+      if (seen.has(digest)||(await knownPhotos(db,postVisible,[digest])).size) continue;
+      seen.add(digest);
+      fresh.push({id:id(),clean,digest,caption:str(f,'caption_'+index,240)});
+    }
+    order.push(...fresh.map(photo=>photo.id));
+    const forget=[...forgetPhotos(db,droppedPhotos),...forgetVideo(db,droppedVideo)];
+    const dropped=[...droppedPhotos,...(droppedVideo?[droppedVideo]:[])];
+    if (!body && !order.length && (!video||droppedVideo)) {
+      if (forget.length) await db.batch(forget);
+      await dropFiles(env,dropped,memoryWidths);
+      return wantsJson?json({html:'',url:back||'/memories'}):redirect(back||'/memories');
+    }
+    const jobs = [...forget,sql('INSERT INTO posts(id,author,body,created) VALUES(?,?,?,?)',key,me,body||(order.length?'Shared a photo.':'Shared a video.'),now())];
+    if (video && !droppedVideo) jobs.push(...publishVideo(db,video,me,key,'Video shared by '+member.name));
     for (const selected of selections) {
       const split=selected.indexOf(':');
       const kind=selected.slice(0,split), target=selected.slice(split+1).trim();
@@ -1672,27 +1694,20 @@ async function route(req, env, record, setViewer, ctx) {
       } else return invalid('Choose a classmate or topic.');
     }
     const uploaded = [];
-    const order = [...staged];
     if (staged.length) jobs.push(sql(`UPDATE uploads SET post=? WHERE owner=? AND id IN (SELECT value FROM json_each(?)) AND post IS NULL`,key,me,JSON.stringify(staged)));
     try {
-      for (const [index,image] of files.entries()) {
-        if (image.size>15*1024*1024) return invalid('Each photo must be 15 MB or smaller.');
-        const bytes = new Uint8Array(await image.arrayBuffer());
-        const clean = cleanPhoto(bytes);
-        if (!clean) return invalid('Choose a JPEG or PNG photo. Re-export unsupported photos as JPEG.');
-        const digest = await hash(clean.bytes);
-        const imageId = id();
-        order.push(imageId);
+      for (const {id:imageId,clean,digest,caption} of fresh) {
         const object = 'social/'+imageId;
         await env.MEDIA.put(object,clean.bytes,{httpMetadata:{contentType:clean.type}});
         uploaded.push(object);
-        jobs.push(sql('INSERT INTO uploads VALUES(?,?,?,?,?,?,?,?)',imageId,me,object,clean.type,digest,str(f,'caption_'+index,240),key,now()));
+        jobs.push(sql('INSERT INTO uploads VALUES(?,?,?,?,?,?,?,?)',imageId,me,object,clean.type,digest,caption,key,now()));
       }
-      if (order.length>1) {
+      if (order.length && photoCount>1) {
         const cover=str(f,'cover',50);
         jobs.push(sql('INSERT INTO memory_albums VALUES(?,?,?,?)',key,title,order.includes(cover)?cover:order[0],JSON.stringify(order)));
       }
       await db.batch(jobs);
+      await dropFiles(env,dropped,memoryWidths);
       // A one-photo memory tagged with a classmate can give them a face reference once the photo has been scanned.
       if (order.length===1) for (const selected of selections) if (/^person:\d+$/.test(selected)) await markRefs(env,Number(selected.slice(7)));
       for (const object of uploaded) warmVariants(env,ctx,object,'image/jpeg',memoryWidths);
@@ -1715,12 +1730,17 @@ async function route(req, env, record, setViewer, ctx) {
       const version=await one('SELECT version FROM album_versions WHERE post=?',key);
       return show('Edit album',page.albumEditor(item,current,album,String(version?.version||0)));
     }
-    const f=await data(), ids=f.getAll('photoId').map(String),title=str(f,'title',120),body=str(f,'body');
+    const f=await data(), title=str(f,'title',120),body=str(f,'body');
+    let ids=f.getAll('photoId').map(String);
     if (!ids.length || ids.length>300 || new Set(ids).size!==ids.length || ids.some(x=>! /^[a-f0-9-]{36}$/.test(x))) return invalid('Choose between 1 and 300 distinct photos.');
     if (!title) return invalid('Give your album a title.');
     // One JSON parameter avoids D1's 100-bound-parameter ceiling for large albums.
     const owned=await all('SELECT id,post FROM active_uploads WHERE owner=? AND id IN (SELECT value FROM json_each(?))',me,JSON.stringify(ids));
     if (owned.length!==ids.length || owned.some(p=>p.post && p.post!==key)) return invalid('One or more photos are unavailable.');
+    // New photos already on the site are left out without a word, unless the album would end up empty.
+    let dropped=await duplicatePhotos(db,postVisible,ids,key);
+    if (dropped.length===ids.length) dropped=[];
+    ids=ids.filter(x=>!dropped.some(p=>p.id===x));
     const expected=str(f,'revision',20000);
     const version=await one('SELECT version FROM album_versions WHERE post=?',key);
     const revision=String(version?.version||0);
@@ -1734,10 +1754,12 @@ async function route(req, env, record, setViewer, ctx) {
         sql('INSERT INTO album_versions VALUES(?,?) ON CONFLICT(post) DO UPDATE SET version=excluded.version',key,Number(expected)+1),
         sql('UPDATE posts SET body=? WHERE id=?',body||'Shared a photo.',key),
         sql('UPDATE uploads SET post=? WHERE owner=? AND post IS NULL AND id IN (SELECT value FROM json_each(?))',key,me,JSON.stringify(ids)),
+        ...forgetPhotos(db,dropped),
         sql('INSERT OR IGNORE INTO removed_album_photos SELECT value,? FROM json_each(?)',now(),JSON.stringify(removed.map(p=>p.id))),
         sql('INSERT INTO memory_albums(post,title,cover,photo_order) VALUES(?,?,?,?) ON CONFLICT(post) DO UPDATE SET title=excluded.title,cover=excluded.cover,photo_order=excluded.photo_order',key,title,ids.includes(cover)?cover:ids[0],JSON.stringify(ids))
       ]); } catch(error) { if(String(error).includes('Album changed'))return new Response('This album changed in another tab. Reload before editing.',{status:409});throw error; }
-    }
+    } else if (dropped.length) await db.batch(forgetPhotos(db,dropped));
+    await dropFiles(env,dropped,memoryWidths);
     return req.headers.get('Accept')==='application/json'?json({url:'/posts/'+key}):redirect('/posts/'+key);
   }
   const postMatch = path.match(/^\/posts\/([\w-]+)$/);

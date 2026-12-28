@@ -105,7 +105,7 @@ test('tagging someone on a memory, or removing it, asks for their face reference
 
 test('a new one-photo memory tagged with a classmate asks for their references to be rebuilt; an album does not', async () => {
   const w = world();
-  const stage = () => { const id = crypto.randomUUID(); w.sqlite.prepare('INSERT INTO uploads VALUES(?,?,?,?,?,?,NULL,?)').run(id, 2, 'test/' + id, 'image/png', 'd', '', 1); return id; };
+  const stage = () => { const id = crypto.randomUUID(); w.sqlite.prepare('INSERT INTO uploads VALUES(?,?,?,?,?,?,NULL,?)').run(id, 2, 'test/' + id, 'image/png', 'digest ' + id, '', 1); return id; };
   const compose = ids => { const f = new FormData(); f.set('id', crypto.randomUUID()); f.set('body', 'Night out'); f.set('title', 'Night out'); f.set('revision', '0');
     ids.forEach(id => f.append('photoId', id)); f.append('about', 'person:3'); f.append('about', 'person:4'); return f; };
   const ck = await w.session(2, 'bbbb');

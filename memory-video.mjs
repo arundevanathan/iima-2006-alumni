@@ -1,3 +1,5 @@
+import {VIDEO_PIECE, forgetDigest, notePart, noteVideo} from './duplicates.mjs';
+
 // Only stream a video after the caller has checked its parent Memory's visibility.
 export async function serveMemoryVideo(req,bucket,row){
   const headers=new Headers({'Content-Type':'video/mp4','Accept-Ranges':'bytes','Cache-Control':'private, no-store',
@@ -31,7 +33,7 @@ export async function serveMemoryVideo(req,bucket,row){
 // ---------- uploads (docs/operations.md, "Videos") ----------
 
 export const VIDEO_MAX = 1024 * 1024 * 1024;
-export const VIDEO_PART = 5 * 1024 * 1024;   // the smallest part R2 accepts: small enough to retry on a slow connection
+export const VIDEO_PART = VIDEO_PIECE;   // the smallest part R2 accepts: small enough to retry on a slow connection
 const KEEP_UNPUBLISHED_MS = 7 * 24 * 60 * 60 * 1000;
 const json = (data, status = 200) => Response.json(data, {status});
 const say = (message, status = 400) => new Response(message, {status});
@@ -92,6 +94,7 @@ export async function videoUploadRoute({req, env, me, u, limit}) {
     if (bytes.length !== expected) return say('Part of the video did not arrive. Try again.');
     if (part === 1 && !isVideo(bytes)) return say('Choose an MP4 or MOV video.');
     const {etag} = await upload.uploadPart(part, bytes);
+    await notePart(db, id, part, bytes);
     await q(db, 'INSERT INTO video_upload_parts VALUES(?,?,?) ON CONFLICT(video,part) DO UPDATE SET etag=excluded.etag', id, part, etag).run();
     return json({part});
   }
@@ -103,6 +106,7 @@ export async function videoUploadRoute({req, env, me, u, limit}) {
     // The answer to an earlier, successful finish may have been lost.
     if ((await env.MEDIA.head(row.object_key))?.size !== row.byte_length) throw error;
   }
+  await noteVideo(db, id, row.object_key, total);
   await q(db, 'UPDATE video_uploads SET ready=1 WHERE id=?', id).run();
   return json({id});
 }
@@ -127,6 +131,7 @@ export async function cleanVideos(env) {
     const claimed = await q(db, 'DELETE FROM video_uploads WHERE id=? AND post IS NULL RETURNING id', row.id).first();
     if (!claimed) continue;
     await q(db, 'DELETE FROM video_upload_parts WHERE video=?', row.id).run();
+    await forgetDigest(db, row);
     if (row.ready) await env.MEDIA.delete(row.object_key);
     else await env.MEDIA.resumeMultipartUpload(row.object_key, row.upload_id).abort().catch(() => {});   // R2 drops these itself after a week
   }

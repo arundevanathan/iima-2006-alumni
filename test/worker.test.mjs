@@ -104,7 +104,7 @@ test('photo-only tags show actionable photo memories on profiles and gallery',as
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aA1sAAAAASUVORK5CYII=','base64');
  const ids=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
  const albumId=crypto.randomUUID();
- for(const id of ids){const f=new FormData();f.set('photo',new File([png],'photo.png',{type:'image/png'}));assert.equal((await call('/compose/photo?id='+id,author,f)).status,200);}
+ for(const id of ids){const f=new FormData();f.set('photo',new File([png],'photo.png',{type:'image/png'}));f.set('source',id.replaceAll('-','').repeat(2));assert.equal((await call('/compose/photo?id='+id,author,f)).status,200);}
  const form=new FormData();form.set('id',albumId);form.set('title','Tagged photo journey');form.set('body','Album caption');
  for(const id of ids)form.append('photoId',id);
  assert.equal((await call('/compose',author,form)).status,303);
@@ -467,7 +467,7 @@ test('album upload, linked tags, cover and album view',async()=>{
  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aA1sAAAAASUVORK5CYII=','base64');
  const ids=[crypto.randomUUID(),crypto.randomUUID()];
  for(const id of ids){
-   const f=new FormData();f.set('photo',new File([png],'photo.png',{type:'image/png'}));
+   const f=new FormData();f.set('photo',new File([png],'photo.png',{type:'image/png'}));f.set('source',id.replaceAll('-','').repeat(2));
    assert.equal((await call('/compose/photo?id='+id,ck,f)).status,200);
    assert.equal((await call('/media/post/'+id,other)).status,404);
  }
