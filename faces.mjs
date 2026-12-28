@@ -4,7 +4,7 @@
 import { refreshGalaxy } from './galaxy.mjs';
 import { cleanPhoto } from './image-orientation.mjs';
 import { detect as detectOrientation } from './orientation-admin.mjs';
-import { videoSchema } from './memory-video.mjs';
+import { memoryVideos, savePoster, videoSchema } from './memory-video.mjs';
 import { removeCrowdPhotos, removedCrowdPhotos } from './crowd-photos.mjs';
 
 export const FACE_BAR = 0.35;
@@ -410,11 +410,11 @@ const VIDEO_PIECE = 8 * 1024 * 1024;   // a video goes to the face service in pi
 // Find the faces in a video's frames and store them all under the one media id. Matching then works as for a photo:
 // each member is tagged once, by the frame that shows them best.
 export async function scanVideo(env, post, media, notify = 'later') {
-  const db = env.DB;
+  const db = env.DB, key = media.slice('video/'.length);
   if (faceMode(env) === 'off') return {faces: 0, tagged: []};
-  const video = await first(db, `SELECT v.object_key,v.byte_length FROM memory_videos v JOIN posts p ON p.id=v.post WHERE p.id=? AND ${POST_VISIBLE}`, post);
+  const video = await first(db, `SELECT v.object_key,v.byte_length FROM ${await memoryVideos(db)} v JOIN posts p ON p.id=v.post WHERE p.id=? AND v.id=? AND ${POST_VISIBLE}`, post, key);
   if (!video) return {faces: 0, tagged: []};
-  const id = 'id=' + encodeURIComponent(post);
+  const id = 'id=' + encodeURIComponent(key);
   for (let offset = 0; offset < video.byte_length; offset += VIDEO_PIECE) {
     const piece = await env.MEDIA.get(video.object_key, {range: {offset, length: Math.min(VIDEO_PIECE, video.byte_length - offset)}});
     if (!piece) return {faces: 0, tagged: []};
@@ -433,9 +433,9 @@ export async function scanVideo(env, post, media, notify = 'later') {
   await askService(env, '/video/done?' + id, undefined, media).catch(() => {});   // the service also clears old files itself
   // The frame with the most people in it is shown before the video plays.
   if (still && await videoSchema(db)) {
-    const key = 'video-stills/' + crypto.randomUUID() + '.jpg';
-    await env.MEDIA.put(key, fromBase64(still.image), {httpMetadata: {contentType: 'image/jpeg'}});
-    await q(db, 'INSERT INTO memory_video_posters VALUES(?,?) ON CONFLICT(post) DO UPDATE SET object_key=excluded.object_key', post, key).run();
+    const picture = 'video-stills/' + crypto.randomUUID() + '.jpg';
+    await env.MEDIA.put(picture, fromBase64(still.image), {httpMetadata: {contentType: 'image/jpeg'}});
+    await savePoster(db, post, key, picture);
   }
   return recordScan(env, post, media, found, notify);
 }
@@ -789,14 +789,14 @@ export async function faceRoute({req, env, me, path, post}) {
 // ---------- the 15-minute batch and the admin page ----------
 
 // Every photo and video shown in a visible memory, with the media id the site uses for it.
-const SHOWN_PHOTOS = `SELECT 'post/'||a.id AS media,p.id AS post FROM active_uploads a JOIN posts p ON p.id=a.post WHERE ${POST_VISIBLE}
+const shownPhotos = async db => `SELECT 'post/'||a.id AS media,p.id AS post FROM active_uploads a JOIN posts p ON p.id=a.post WHERE ${POST_VISIBLE}
     UNION ALL
     SELECT 'legacy/'||p.id||'/'||ROW_NUMBER() OVER(PARTITION BY p.id ORDER BY ph.object_key) AS media,p.id AS post
       FROM posts p JOIN photos ph ON ph.submission=p.origin WHERE ${POST_VISIBLE}
     UNION ALL
-    SELECT 'video/'||v.post,p.id FROM memory_videos v JOIN posts p ON p.id=v.post WHERE ${POST_VISIBLE}`;
+    SELECT 'video/'||v.id,p.id FROM ${await memoryVideos(db)} v JOIN posts p ON p.id=v.post WHERE ${POST_VISIBLE}`;
 // Never scanned, or failed more than a day ago and fewer than three times (?1 = a day ago).
-const UNSCANNED = `SELECT media,post FROM (${SHOWN_PHOTOS}) shown
+const unscanned = async db => `SELECT media,post FROM (${await shownPhotos(db)}) shown
   WHERE NOT EXISTS(SELECT 1 FROM face_scans s WHERE s.media=shown.media
     AND (s.status IN ('done','skipped') OR (s.status='failed' AND (s.tries>=3 OR s.scanned>?1))))`;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -836,7 +836,7 @@ export async function sweep(env, limit = 500, people = 100) {
   if (faceMode(env) === 'off' || !env.FACE_JOBS || !await faceSchema(env.DB)) return 0;
   await dropIneligible(env);
   const dayAgo = Date.now() - DAY_MS;
-  const todo = await rows(env.DB, UNSCANNED + ' LIMIT ?2', dayAgo, limit);
+  const todo = await rows(env.DB, await unscanned(env.DB) + ' LIMIT ?2', dayAgo, limit);
   const rebuild = await rows(env.DB, needsRefs(await wide2006(env)), dayAgo, people);
   const jobs = [...todo.map(t => ({body: {type: 'media', post: t.post, media: t.media}})),
     ...rebuild.map(p => ({body: {type: 'ref', member: p.member}}))];
@@ -875,7 +875,7 @@ export async function faceAdminData(env) {
   return {
     mode: faceMode(env), mode2006: faceMode2006(env), ready: true, ready2006,
     counts: {
-      photos: await count(`SELECT count(*) n FROM (${SHOWN_PHOTOS})`),
+      photos: await count(`SELECT count(*) n FROM (${await shownPhotos(db)})`),
       scanned: await count(`SELECT count(*) n FROM face_scans WHERE status='done'`),
       failed: await count(`SELECT count(*) n FROM face_scans WHERE status='failed'`),
       faces: await count('SELECT count(*) n FROM active_faces'),

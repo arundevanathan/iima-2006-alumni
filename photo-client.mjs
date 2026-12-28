@@ -63,7 +63,7 @@ const canvasPng = canvas => new Promise((resolve, reject) =>
 // the same photo can be recognised however it was converted.
 async function uploadablePhoto(file) {
   const kind = await photoKind(file), name = file.name || 'This file';
-  if (kind === 'video') throw new Error(name + ' is a video. Use Add a video in Share a memory.');
+  if (kind === 'video') throw new Error(name + ' is a video. Videos can be added in Share a memory.');
   if (kind === 'jpeg' || kind === 'png') {
     if (file.size > PHOTO_LIMIT) throw new Error(name + ' is over 15 MB. Each photo must be 15 MB or smaller.');
     return {file};
@@ -92,6 +92,7 @@ async function uploadablePhoto(file) {
 // hand over a full-size JPEG copy of each HEIC photo, which is quicker and smaller than converting it here.
 function offerAllPhotos(root) {
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) return;
-  for (const input of root.querySelectorAll('input[type=file][accept="image/jpeg,image/png"]')) input.accept = 'image/*,.heic,.heif,.hif,.avif,.webp,.tif,.tiff,.bmp';
+  const usual = 'image/jpeg,image/png';
+  for (const input of root.querySelectorAll('input[type=file][accept^="' + usual + '"]')) input.accept = 'image/*,.heic,.heif,.hif,.avif,.webp,.tif,.tiff,.bmp' + input.accept.slice(usual.length);
 }
 `;

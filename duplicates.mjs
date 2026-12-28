@@ -90,22 +90,27 @@ export async function duplicatePhotos(db, visible, ids, post) {
   return staged.filter(photo => known.has(photo.digest) || !known.add(photo.digest));
 }
 
-// The uploaded video's row if a video batchmates can see has the same hash, otherwise null.
-export async function duplicateVideo(db, visible, id) {
-  if (!await digestSchema(db)) return null;
-  return q(db, `SELECT v.id,v.object_key FROM video_uploads v JOIN media_digests d ON d.object_key=v.object_key
-    JOIN media_digests same ON same.digest=d.digest AND same.object_key<>d.object_key
-    JOIN memory_videos mv ON mv.object_key=same.object_key JOIN posts p ON p.id=mv.post
-    WHERE v.id=? AND v.post IS NULL AND ${visible} LIMIT 1`, id).first();
+// The uploaded, unpublished videos among ids that batchmates can see already or that repeat an earlier one. "videos" is
+// memoryVideos(db) from memory-video.mjs.
+export async function duplicateVideos(db, visible, videos, ids) {
+  if (!ids.length || !await digestSchema(db)) return [];
+  const staged = await all(db, `SELECT v.id,v.object_key,d.digest,EXISTS(SELECT 1 FROM media_digests same
+      JOIN ${videos} mv ON mv.object_key=same.object_key JOIN posts p ON p.id=mv.post
+      WHERE same.digest=d.digest AND same.object_key<>d.object_key AND ${visible}) AS known
+    FROM video_uploads v JOIN media_digests d ON d.object_key=v.object_key
+    WHERE v.post IS NULL AND v.id IN (SELECT value FROM json_each(?))`, JSON.stringify(ids));
+  staged.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  const seen = new Set();
+  return staged.filter(video => video.known || seen.size === seen.add(video.digest).size);
 }
 
 // Statements that forget dropped uploads. Delete their files (dropFiles) only after these have run.
 export const forgetPhotos = (db, photos) => photos.length
   ? [q(db, 'DELETE FROM uploads WHERE post IS NULL AND id IN (SELECT value FROM json_each(?))', JSON.stringify(photos.map(photo => photo.id)))] : [];
-export const forgetVideo = (db, video) => video ? [
+export const forgetVideos = (db, videos) => videos.flatMap(video => [
   q(db, 'DELETE FROM video_upload_parts WHERE video=?', video.id),
   q(db, 'DELETE FROM video_uploads WHERE id=? AND post IS NULL', video.id),
-  q(db, 'DELETE FROM media_digests WHERE object_key=?', video.object_key)] : [];
+  q(db, 'DELETE FROM media_digests WHERE object_key=?', video.object_key)]);
 export async function dropFiles(env, files, widths) {
   const keys = files.flatMap(({object_key: key}) => [key, ...widths.flatMap(width =>
     [`variants/webp-v1/${width}/${key}`, `variants/webp-v1-original/${width}/${key}`])]);
@@ -134,8 +139,8 @@ const read = async (env, key, range) => {
   const object = await env.MEDIA.get(key, range && {range});
   return object && new Uint8Array(await new Response(object.body).arrayBuffer());
 };
-// In the batch: hashes for published videos and yearbook photos that have none. One video at a time, as they are large.
-export async function fillDigests(env) {
+// In the batch: hashes for published videos (memoryVideos(db)) and yearbook photos that have none. One video at a time, as they are large.
+export async function fillDigests(env, videos) {
   const db = env.DB;
   if (!await digestSchema(db)) return 0;
   const save = (key, digest) => q(db, 'INSERT OR IGNORE INTO media_digests VALUES(?,?)', key, digest).run();
@@ -147,7 +152,7 @@ export async function fillDigests(env) {
     await save(key, await sha256((cleanPhoto(bytes) || {bytes}).bytes));
     filled++;
   }
-  const video = await q(db, 'SELECT object_key,byte_length FROM memory_videos WHERE object_key NOT IN (SELECT object_key FROM media_digests) LIMIT 1').first();
+  const video = await q(db, `SELECT object_key,byte_length FROM ${videos} WHERE object_key NOT IN (SELECT object_key FROM media_digests) LIMIT 1`).first();
   if (video) {
     let digests = '';
     for (let offset = 0; offset < video.byte_length; offset += VIDEO_PIECE) {

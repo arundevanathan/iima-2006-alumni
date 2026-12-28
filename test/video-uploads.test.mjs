@@ -90,7 +90,7 @@ test('an upload carries on after a break, and a lost finish answer is harmless',
 
 test('files that are not videos and files that are too large are refused', async () => {
   const {call, mine, raw} = await setup();
-  assert.equal((await call(VIDEO, mine, {id: ID, size: 1024 ** 3 + 1})).status, 400);
+  assert.equal((await call(VIDEO, mine, {id: ID, size: 50 * 1024 ** 2 + 1})).status, 400);
   await call(VIDEO, mine, {id: ID, size: 100});
   assert.equal((await raw(`${VIDEO}/part?id=${ID}&part=1`, mine, new Uint8Array(100))).status, 400);
   assert.equal((await call(VIDEO, null, {id: ID, size: 100})).status, 303);

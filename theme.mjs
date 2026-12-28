@@ -308,7 +308,6 @@ nav{margin:0;gap:3px;align-items:center}nav a{font-size:.86rem;padding:.48rem .6
 [data-compose] label{font-weight:650}
 [data-compose] textarea{min-height:7rem}
 .memory-file-picker{background:var(--tint);border:1px dashed var(--line);padding:.65rem .8rem;border-radius:.7rem}
-.memory-file-picker input{margin-top:.3rem}
 .memory-targets [data-target-results]>div{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem;width:100%}
 .memory-targets [data-target-results] strong{min-width:5rem;font-size:.82rem}
 @media(max-width:650px){
@@ -647,7 +646,17 @@ time,small{color:var(--muted)}
 .collage-card .collage-actions .icon-action:hover,.collage-card .collage-actions [aria-pressed=true]{color:var(--brick)}
 .icon-action[data-like][aria-pressed=true]{color:var(--brick)}
 .memory-read-more{color:var(--brick)}
-.memory-file-picker{background:var(--brick-wash);border-color:var(--brick-fired);border-radius:var(--r)}
+.memory-file-picker{position:relative;display:flex;align-items:center;justify-content:center;min-height:52px;background:var(--brick);border:0;border-radius:var(--r-sm);cursor:pointer}
+[data-compose] .memory-file-picker{color:var(--on-brick);font:600 1.05rem var(--sans);letter-spacing:0;text-transform:none}
+.media-problems{margin:.55rem 0;padding:.6rem .8rem;border-left:3px solid var(--brick);background:var(--brick-wash);overflow-wrap:anywhere}
+.memory-file-picker:has(input:focus-visible){outline:2px solid var(--brick);outline-offset:2px}
+.memory-file-picker:has(input:disabled){opacity:.55;cursor:default}
+.memory-file-picker input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.video-queue{list-style:none;margin:.55rem 0;padding:0}
+.video-queue li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.3rem 0;border-bottom:1px solid var(--line)}
+.video-queue span{min-width:0;overflow-wrap:anywhere}
+.video-queue button{flex:none;margin:0}
+.memory-detail .video-count{margin:0;color:var(--muted);text-align:center}
 .topic-chip,.memory-targets [data-target-results] button{background:var(--brick-wash);color:var(--brick-deep)}
 .memory-dialog{border-radius:var(--r);background:var(--paper)}
 .share-memory{border-radius:var(--r-sm);background:var(--brick);color:var(--on-brick)}
