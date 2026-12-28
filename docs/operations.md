@@ -202,6 +202,20 @@ of exactly what the signed-in person's gallery shows, streamed from R2 as an ord
 in it. Files hold up to 200 items or about 1 GB (videos by their size, each photo counted as 5 MB); a bigger gallery gets
 one button per file (`?part=2`). An item whose original is missing is skipped and logged. Code: `gallery-download.mjs`.
 
+**Photo formats.** The site stores JPEG and PNG. Any other photo (HEIC, WebP, GIF, AVIF, BMP, TIFF) is converted to PNG
+in the browser before upload (`photo-client.mjs`, part of `/social.js`), on Share a memory, the album editor and the
+profile editor. The format is read from the file's first bytes, and from its extension only when those say nothing, so a
+HEIC file named `.jpg` works too. Browsers without a HEIC or TIFF decoder fetch `/photo-decoder.js` (about 0.7 MB, only
+when needed), which runs in a browser worker with its own content policy. A PNG over the 15 MB photo limit is made
+smaller until it fits, so a 12-megapixel HEIC photo usually ends up at 6 to 9 megapixels. An animated GIF keeps its
+first frame. Location and camera details are left behind. The upload carries `source`, the SHA-256 of the chosen file.
+On iPhone and iPad the chooser still asks for JPEG and PNG only, because iOS then hands over a full-size JPEG by itself.
+To update the decoders, run `tools/build-photo-decoder.mjs` and raise `?v=` in `photo-client.mjs`.
+The conversion does not use the Images binding: on 28 Dec 2026 the account's free transformations had run out.
+
+A JPEG may have extra data after the picture (Samsung and Google phones add a motion clip or notes). `cleanPhoto` keeps
+the picture and drops the rest; before 28 Dec 2026 it refused such photos with "Choose a JPEG or PNG photo."
+
 **Turning new photos upright.** Just before a memory photo's first face scan, and before a new portrait, Then or Now
 photo is first used as a reference, the same container's `/orientation` check looks at it. If it is confident that the photo is
 sideways or upside down (`candidate`), and at least two faces agree, a turned copy is stored under the old key plus `-rot90`, `-rot180` or `-rot270`, the

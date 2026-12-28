@@ -21,6 +21,7 @@ import {studio,catalog,settings,teaser} from './tnite-studio.mjs';
 import {standings,invitation,volunteerFamily,boundedVolunteer,volunteerChoice,configuredLeaders,volunteerNames,outsideEligibility,mergeVolunteer} from './tnite.mjs';
 import {orientationRoute} from './orientation-admin.mjs';
 import {cleanPhoto} from './image-orientation.mjs';
+import {photoDecoder} from './photo-decoder.mjs';
 import {personalizeReminder,reminderScript} from './reunion-reminder.mjs';
 import {studioCSS,studioHTML,studioJS,studioScript} from './memory-wall-studio.mjs';
 import {candidateSQL,wallCoverage,wallDetails,wallLayouts,wallSize} from './memory-wall-selection.mjs';
@@ -256,6 +257,10 @@ async function route(req, env, record, setViewer, ctx) {
   }});
   if (path==='/galaxy.js' && !post) return new Response(galaxyScript,{
     headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'public, max-age=300'}});
+  // Runs as a browser worker with its own policy: only this script may compile WebAssembly, never the pages.
+  if (path==='/photo-decoder.js' && !post) return new Response(new Blob([Uint8Array.from(atob(photoDecoder),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip')),{
+    headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'public, max-age=31536000, immutable',
+      'Content-Security-Policy':"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'"}});
   if (path==='/social.js' && !post) return new Response(page.socialScript,{
     headers:{'Content-Type':'application/javascript; charset=utf-8','Cache-Control':'public, max-age=300'}});
   if (path==='/theme' && post) {
