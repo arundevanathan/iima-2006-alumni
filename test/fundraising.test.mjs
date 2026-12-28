@@ -48,9 +48,10 @@ test('fundraising is listed for signed-in classmates; only the four named accoun
     for(const path of ['/','/people','/reunion']){
       const html=await body(await call(path,cookie));
       const desktop=html.split('<div class="desktop-menu">')[1]?.split('<details class="nav-more">')[0];
-      const mobile=html.split('aria-label="Mobile navigation">')[1]?.split('</nav>')[0]?.split('<details class="nav-more">')[1];
-      assert.match(desktop,/href="\/fundraising">Giving Back<\/a>/);
-      assert.match(mobile,/href="\/fundraising">Giving Back<\/a>/);
+      const mobile=html.split('aria-label="Mobile navigation">')[1]?.split('</nav>')[0]?.split('<details class="nav-more">');
+      const order=part=>[...part.matchAll(/<a[^>]* href="([^"]+)"|<a href="([^"]+)"/g)].map(m=>m[1]||m[2]);
+      for(const part of [desktop,mobile[0]])assert.deepEqual(order(part),['/','/fundraising','/memories','/people']);
+      for(const more of [mobile[1],html.split('<div class="desktop-menu">')[1].split('<details class="nav-more">')[1].split('</details>')[0]])assert.doesNotMatch(more,/\/fundraising/);
     }
   }
   assert.match(await body(await call('/fundraising/admin',owner)),/Download Excel/);
