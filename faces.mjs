@@ -5,6 +5,7 @@ import { refreshGalaxy } from './galaxy.mjs';
 import { cleanPhoto } from './image-orientation.mjs';
 import { detect as detectOrientation } from './orientation-admin.mjs';
 import { videoSchema } from './memory-video.mjs';
+import { removeCrowdPhotos, removedCrowdPhotos } from './crowd-photos.mjs';
 
 export const FACE_BAR = 0.35;
 export const FACE_MODEL = 'buffalo_l/w600k_r50';
@@ -854,6 +855,10 @@ export async function finishRun(env) {
     AND EXISTS(SELECT 1 FROM face_refs r WHERE r.member=f.member) ORDER BY f.member LIMIT ?`, Date.now() - REMATCH_WINDOW_MS, REMATCH_MAX);
   await rematchMembers(env, recent.map(r => r.member));
   await summarise(env);
+  // Only while everyone on the roster is being tagged: otherwise an untagged crowd may be full of batchmates.
+  if (faceMode(env) === 'on' && faceMode2006(env) === 'on' && await wide2006(env)) {
+    try { await removeCrowdPhotos(db, POST_VISIBLE); } catch (error) { console.error('crowd photos', error?.message); }
+  }
   await refreshGalaxy(env);   // new tags change who is in photos with whom; never throws
 }
 
@@ -884,6 +889,7 @@ export async function faceAdminData(env) {
     // Lowest scores first: those are the ones worth checking by eye.
     shadow: await rows(db, `SELECT m.media,m.post,m.score,r.name,NOT ${OWN_PICTURE('m.member')} AS via2006
       FROM active_face_matches m JOIN roster r ON r.id=m.member WHERE m.state='shadow' ORDER BY m.score LIMIT 200`),
+    crowds: await removedCrowdPhotos(db),
     // Reference photos the consistency check left out, worst first.
     notes: ready2006 ? await rows(db, `SELECT n.member,n.source,n.object_key,n.agreement,r.name FROM face_ref_notes n
       JOIN roster r ON r.id=n.member ORDER BY n.agreement LIMIT 200`) : [],

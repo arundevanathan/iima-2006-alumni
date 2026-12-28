@@ -36,6 +36,7 @@ export { FaceContainer } from './faces.mjs';
 import { refreshGalaxy, galaxyMode, loadSnapshot, viewerSlice, sharedPhotos, galaxyCsv, hubCheck, galaxySlice, batchMap } from './galaxy.mjs';
 import { galaxyScript } from './galaxy-client.mjs';
 import { GALAXY_TITLE, galaxyPage, galaxyMissingPage, sharedPhotosPage, galaxyHomeCard, galaxyProfileStrip, galaxyAdmin } from './galaxy-view.mjs';
+import { crowdPhotoFile, restoreCrowdPhoto } from './crowd-photos.mjs';
 import { SCAN_ALL_PEOPLE, faceAdminData, faceCron, faceRoute, faceSchema, forgetPostFaces, forgetTopicFaces, faceNudge, handleQueue, markRefs, photosOfYou, publishShadow, sweep } from './faces.mjs';
 import { completedProfilesCTE } from './completion.mjs';
 import { iimagesSchema, setYearbookHidden, yearbookEntry, yearbookPhotoKey } from './iimages2006.mjs';
@@ -2121,13 +2122,20 @@ async function route(req, env, record, setViewer, ctx) {
     return new Response(galaxyCsv(snapshot,kind),{headers:{'Content-Type':'text/csv; charset=utf-8',
       'Content-Disposition':`attachment; filename="galaxy-${kind}.csv"`,'Cache-Control':'private, no-store'}});
   }
+  const crowdFile=path.match(/^\/admin\/crowd-photo\/([\w-]+)$/);
+  if (crowdFile && admin && !post) {
+    const row=await crowdPhotoFile(db,crowdFile[1]);
+    const object=row && await env.MEDIA.get(row.object_key);
+    return object?new Response(object.body,{headers:{'Content-Type':row.type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}}):missing();
+  }
   if (path==='/admin/faces' && admin) {
     if (!post) {
       const snapshot=await loadSnapshot(env).catch(()=>null);
       return show('Face tagging',page.adminFaces(await faceAdminData(env),Number(u.searchParams.get('queued'))||0,u.searchParams.has('published')?Number(u.searchParams.get('published')):NaN)
         +galaxyAdmin({mode:galaxyMode(env),snapshot,hubs:snapshot?hubCheck(snapshot):[],result:u.searchParams.get('galaxy')||''}));
     }
-    const action=str(await data(),'action',20);
+    const f=await data(), action=str(f,'action',20);
+    if (action==='crowd-restore') return await restoreCrowdPhoto(db,str(f,'photo',50))?redirect('/admin/faces#crowds'):missing();
     if (action==='galaxy-refresh') return redirect('/admin/faces?galaxy='+await refreshGalaxy(env,{force:true}));
     if (action==='scan-all') return redirect('/admin/faces?queued='+await sweep(env,5000,SCAN_ALL_PEOPLE));
     if (action==='publish') {
