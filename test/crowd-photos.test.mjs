@@ -69,3 +69,12 @@ test('the cover moves to a photo still showing, and Put back returns the photo f
   assert.deepEqual(w.showing('p'),['a','b','c']);
   assert.equal((await w.call('/admin/crowd-photo/a',admin)).status,404);
 });
+
+test('the search reads the scans once and never the whole tag table', async()=>{
+  const w=world(); const prepare=w.env.DB.prepare; let search;
+  w.env.DB.prepare=sql=>{ if(/FROM face_scans s/.test(sql)) search=sql; return prepare(sql); };
+  await finishRun(w.env);
+  const plan=w.sqlite.prepare('EXPLAIN QUERY PLAN '+search).all(CROWD_FACES).map(r=>r.detail);
+  assert.match(plan[0],/^SCAN s\b/);
+  for(const table of ['t','m','u','p']) assert.ok(!plan.some(d=>new RegExp('^SCAN '+table+'\\b').test(d)),plan.join('; '));
+});
