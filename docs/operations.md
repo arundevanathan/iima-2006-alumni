@@ -54,7 +54,7 @@ Migration 0016 backfills genuine historical likes, comments and mentions using t
 
 ## Mobile navigation
 
-`navigation.mjs` owns the shared four-tab mobile bar and its styles. It is a direct child of the body on both main-site and reskinned WhatsApp pages, outside sticky headers and content containers. Keep its dimensions and safe-area padding in this shared module. The desktop menu remains in the header. At phone widths, full-width main containers must not also have horizontal outer margins: that creates a horizontal scrollbar which reduces the usable viewport and shifts fixed navigation.
+`navigation.mjs` owns the shared mobile bar (Home, Giving Back, Memories, Classmates, More) and its styles. It is a direct child of the body on both main-site and reskinned WhatsApp pages, outside sticky headers and content containers. Keep its dimensions and safe-area padding in this shared module. The desktop menu remains in the header. At phone widths, full-width main containers must not also have horizontal outer margins: that creates a horizontal scrollbar which reduces the usable viewport and shifts fixed navigation.
 
 
 Reunion, Spotlight Us, POTY Awards, T-NITE Wars and Time Capsule were taken out of every menu on 28 December 2026, after the reunion. The pages, their access rules and their data are unchanged: `/reunion`, `/spotlight`, `/poty`, `/tnite`, `/time-capsule`. Organisers still have Organiser review under More, which links to `/poty/host`.
