@@ -43,6 +43,24 @@ const turned=(orientation,angle)=>{
   return cycle[(cycle.indexOf(orientation)+angle/90)%4];
 };
 
+// Where the JPEG picture starting at its first scan ends, just past its end marker, or 0 if it was cut short. Phones may
+// add a motion clip, notes or a second picture after that.
+function jpegEnd(bytes,offset) {
+  for (;;) {
+    offset=bytes.indexOf(255,offset);
+    if (offset<0||offset+1>=bytes.length) return 0;
+    const marker=bytes[offset+1];
+    if (marker===217) return offset+2;
+    // 0 is a plain 255 in the picture data, 208-215 are restart marks, and a second 255 is padding.
+    if (marker===255) offset++;
+    else if (marker===0||(marker>=208&&marker<=215)) offset+=2;
+    else {
+      if (offset+4>bytes.length) return 0;
+      offset+=2+Math.max(2,bytes[offset+2]*256+bytes[offset+3]);
+    }
+  }
+}
+
 // Strips metadata. angle (90, 180 or 270) also turns the photo clockwise by its orientation tag; the pixels are not re-encoded.
 export function cleanPhoto(bytes,angle=0) {
   if (bytes[0]===255 && bytes[1]===216) {
@@ -50,10 +68,13 @@ export function cleanPhoto(bytes,angle=0) {
     let offset=2, orientation=1;
     while (offset+4<=bytes.length && bytes[offset]===255) {
       const marker=bytes[offset+1];
-      if (marker===218 && bytes.at(-2)===255 && bytes.at(-1)===217) {
+      if (marker===255) {offset++;continue;}
+      if (marker===218) {
+        const end=jpegEnd(bytes,offset);
+        if (!end) return null;
         orientation=turned(orientation,angle);
         if(orientation!==1) parts.splice(1,0,jpegOrientation(orientation));
-        parts.push(bytes.subarray(offset));
+        parts.push(bytes.subarray(offset,end));
         return {bytes:joinBytes(parts),type:'image/jpeg'};
       }
       const length=bytes[offset+2]*256+bytes[offset+3];

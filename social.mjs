@@ -1,8 +1,11 @@
 import {videoScript} from './video-client.mjs';
+import {photoScript} from './photo-client.mjs';
 
 export const socialScript = String.raw`
 (function socialInteractions(){
   ${videoScript}
+  ${photoScript}
+  offerAllPhotos(document);
   // One request helper for the site's JavaScript: a deadline, a JSON check (an expired session returns
   // the sign-in page instead) and a readable message. Nothing is retried automatically: an aborted
   // request does not prove a write failed, so mutations leave the retry to the person.
@@ -693,18 +696,28 @@ export const socialScript = String.raw`
       return;
     }
     if(event.target.matches('[data-compose] input[type=file]')){
-      const picker=event.target, draft=drafts.get(picker.form);
-      const status=picker.form.querySelector('[data-compose-status]');
-      status.textContent='';
-      for(const file of picker.files){
-        if(draft.photos.length===300){status.textContent='An album can hold up to 300 photos.';break;}
-        if(file.size>15*1024*1024){status.textContent='Each photo must be 15 MB or smaller.';continue;}
-        const photo={id:crypto.randomUUID(),name:file.name,file,url:URL.createObjectURL(file),uploaded:false};
-        draft.photos.push(photo);
-        draft.cover ||= photo.id;
-      }
+      const picker=event.target, form=picker.form, draft=drafts.get(form), chosen=[...picker.files];
+      const status=form.querySelector('[data-compose-status]');
       picker.value='';
-      redrawPhotos(picker.form);
+      status.textContent='';
+      // Photos join in the order chosen; publishing waits for draft.loading, so it never leaves out one still converting.
+      draft.loading=Promise.resolve(draft.loading).then(async()=>{
+        const problems=[];
+        for(const [index,file] of chosen.entries()){
+          if(draft.photos.length===300){problems.push('An album can hold up to 300 photos.');break;}
+          status.textContent='Preparing photo '+(index+1)+' of '+chosen.length+'…';
+          try{
+            const ready=await uploadablePhoto(file);
+            const photo={id:crypto.randomUUID(),name:ready.file.name,file:ready.file,source:ready.source,url:URL.createObjectURL(ready.file),uploaded:false};
+            draft.photos.push(photo);
+            draft.cover ||= photo.id;
+          }catch(error){problems.push(error.message);}
+        }
+        redrawPhotos(form);
+        status.textContent=problems.join(' ');
+        // Publish was pressed meanwhile: stop there, so nobody publishes without a photo they chose.
+        if(problems.length&&form.dataset.saving)draft.photoProblem=status.textContent;
+      });
     }
     if(event.target.matches('[data-directory-filters] select'))event.target.form.requestSubmit();
   });
@@ -736,6 +749,7 @@ export const socialScript = String.raw`
       await drafts.get(form).loading;
       const status=form.querySelector('[data-compose-status]');
       const button=form.querySelector('button[type=submit]');
+      if(drafts.get(form).photoProblem){status.textContent=drafts.get(form).photoProblem+' Press Publish again to go ahead without it.';drafts.get(form).photoProblem='';delete form.dataset.saving;return;}
       button.disabled=true;
       try{
         const draft=drafts.get(form), data=new FormData(form);
@@ -773,9 +787,13 @@ export const socialScript = String.raw`
         for(let start=0;start<pending.length;start+=3){
           status.textContent='Uploaded '+done+' of '+draft.photos.length+' photos…';
           const batch=await Promise.allSettled(pending.slice(start,start+3).map(async photo=>{
-            const upload=new FormData();upload.set('photo',photo.file);
             // Each photo has a stable id, so pressing Publish again re-sends only photos not yet confirmed.
-            try{await request('/compose/photo?id='+encodeURIComponent(photo.id),{method:'POST',body:upload,timeout:120000});}catch(error){photo.failure=error.message;photo.unavailable=true;if(error.unavailablePhotoIds?.includes(photo.id))photo.needsNewId=true;return;}
+            try{
+              // Drafts saved before conversion existed can still hold a HEIC file, so check here as well.
+              const ready=await uploadablePhoto(photo.file),upload=new FormData();
+              if(ready.source){photo.file=ready.file;photo.source=ready.source;}
+              upload.set('photo',photo.file);if(photo.source)upload.set('source',photo.source);
+              await request('/compose/photo?id='+encodeURIComponent(photo.id),{method:'POST',body:upload,timeout:120000});}catch(error){photo.failure=error.message;photo.unavailable=true;if(error.unavailablePhotoIds?.includes(photo.id))photo.needsNewId=true;return;}
             photo.uploaded=true;photo.failure='';photo.unavailable=false;done++;progress.value=done;status.textContent='Uploaded '+done+' of '+draft.photos.length+' photos…';await persistDraft(form).catch(()=>{});
             status.textContent='Uploaded '+done+' of '+draft.photos.length+' photos…';
           }));
@@ -848,7 +866,9 @@ export const socialScript = String.raw`
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),uploading?120000:20000);
       try{
         let response;
-        try{response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{Accept:'application/json'},credentials:'same-origin',signal:controller.signal});}
+        const body=new FormData(form);
+        for(const [name,value] of [...body])if(value instanceof File&&value.size)body.set(name,(await uploadablePhoto(value)).file);
+        try{response=await fetch(form.action,{method:'POST',body,headers:{Accept:'application/json'},credentials:'same-origin',signal:controller.signal});}
         catch{throw new Error('We couldn’t confirm the save. Your changes are still here; press Save profile again. Saving twice is safe.');}
         if(!response.ok)throw new Error((await response.text())||'Your profile could not be saved. Your changes are still here; try again.');
         if(!response.headers.get('Content-Type')?.includes('application/json'))
