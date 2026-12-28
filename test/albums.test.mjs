@@ -5,7 +5,7 @@ import {socialScript} from '../social.mjs';
 
 function staged(fx,count,owner=2){
  const ids=Array.from({length:count},()=>crypto.randomUUID());
- for(const id of ids)fx.sqlite.prepare('INSERT INTO uploads VALUES(?,?,?,?,?,?,NULL,?)').run(id,owner,'test/'+id,'image/png','digest','',Date.now());
+ for(const id of ids)fx.sqlite.prepare('INSERT INTO uploads VALUES(?,?,?,?,?,?,NULL,?)').run(id,owner,'test/'+id,'image/png','digest '+id,'',Date.now());
  return ids;
 }
 function fields(ids,{id=crypto.randomUUID(),title='Campus album',body='Our memories',cover=ids[0],revision='0'}={}){

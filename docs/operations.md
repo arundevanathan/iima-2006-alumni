@@ -274,6 +274,30 @@ batch has run, a play sign is shown there. Videos already on the site are scanne
 `npx wrangler d1 execute iima-2006-alumni --remote --file migrations/0045_video_uploads.sql`. Then merge, which also
 rebuilds the face container. Without the migration the site works, but choosing a video says it cannot be shared yet.
 
+## Duplicate uploads
+
+A photo or video that is already in a memory batchmates can see is dropped when anyone shares the same file again, and
+the member is not told. This applies to new memories and to photos added to an album, not to profile photos, and nothing
+already on the site is cleaned up. The check is in `duplicates.mjs` and runs when the memory is published: the dropped
+upload's row, file and resized copies are deleted.
+
+- **What is left.** New photos in the same album, and any words, are still published. If nothing is left, no memory is
+  made and the page behaves as after any other upload. Two copies of one file in the same album become one.
+- **What does not count.** Copies in hidden or deleted memories, photos removed from an album, and unpublished drafts.
+- **Photos** are compared by `uploads.digest`, the SHA-256 of the file after `cleanPhoto` has removed its metadata. The
+  digest stays that of the first upload when the site turns a photo upright, and `photoDigest` also recognises the turned
+  copy and photos stored without their orientation before December 2026. A page that converts a photo before sending it
+  can pass the SHA-256 of the original file as `source`, which is then used instead.
+- **Videos** are hashed in 5 MB pieces as they arrive, after the page has blanked the phone details; the hash of those
+  hashes is kept in `media_digests`. Changing the piece size would make the stored hashes useless.
+- **Older files.** The 15-minute batch works out hashes for yearbook photos and videos that have none.
+
+Only the same file matches. A copy that WhatsApp or an editor has re-saved is a different file.
+
+**Going live.** Run the migration first; it only adds tables:
+`npx wrangler d1 execute iima-2006-alumni --remote --file migrations/0046_media_digests.sql`. Then merge. Without the
+migration shared photos are still checked, but videos and yearbook photos are not.
+
 ## 300-photo album preview
 
 `preview/album-300-editor` is a preview-only release. Use `wrangler.preview.toml` for the isolated `iima-album-preview` Worker, D1 database and R2 bucket. The production config, main branch, database and media are unchanged. This public QA sandbox contains synthetic classmates only; `PREVIEW_DEMO=1` lets visitors try either test account through `/preview-demo`. Never enable that flag on an environment holding real member data. Sign-in email and scheduled face processing are disabled in this sandbox.
