@@ -286,7 +286,8 @@ upload's row, file and resized copies are deleted.
 - **What does not count.** Copies in hidden or deleted memories, photos removed from an album, and unpublished drafts.
 - **Photos** are compared by `uploads.digest`, the SHA-256 of the file after `cleanPhoto` has removed its metadata. The
   digest stays that of the first upload when the site turns a photo upright, and `photoDigest` also recognises the turned
-  copy and photos stored without their orientation before December 2026. A page that converts a photo before sending it
+  copy, photos stored without their orientation before December 2026, and photos stored with a second picture after
+  the first. A page that converts a photo before sending it
   can pass the SHA-256 of the original file as `source`, which is then used instead.
 - **Videos** are hashed in 5 MB pieces as they arrive, after the page has blanked the phone details; the hash of those
   hashes is kept in `media_digests`. Changing the piece size would make the stored hashes useless.

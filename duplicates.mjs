@@ -33,20 +33,39 @@ function withoutOrientation({bytes, type}) {
   return plain;
 }
 
-// The hash to store for a photo. It names the file as it was first shared: the site may since have turned that photo
-// upright, or stored it without its orientation. source is the hash of the original file when the page converted it.
-export async function photoDigest(db, clean, source) {
-  if (/^[a-f0-9]{64}$/.test(source || '')) return source;
-  const own = await sha256(clean.bytes);
-  if (await q(db, 'SELECT 1 AS ok FROM uploads WHERE digest=? LIMIT 1', own).first()) return own;
-  for (const angle of [90, 180, 270]) {
-    const original = await sha256(cleanPhoto(clean.bytes, 360 - angle).bytes);
-    if (await q(db, 'SELECT 1 AS ok FROM uploads WHERE digest=? AND object_key LIKE ? LIMIT 1', original, '%-rot' + angle).first()) return original;
+// Where a JPEG's picture data starts, or 0.
+function scanStart(bytes) {
+  for (let at = 2; at + 4 <= bytes.length && bytes[at] === 255;) {
+    if (bytes[at + 1] === 218) return at;
+    at += bytes[at + 1] === 255 ? 1 : 2 + bytes[at + 2] * 256 + bytes[at + 3];
   }
-  const plain = withoutOrientation(clean);
-  if (plain) {
-    const older = await sha256(plain);
-    if (await q(db, 'SELECT 1 AS ok FROM uploads WHERE digest=? AND created<? LIMIT 1', older, ORIENTATION_KEPT).first()) return older;
+  return 0;
+}
+// What the sent file had after the picture that cleanPhoto left out, such as a second picture. It used to be stored.
+function leftOut({bytes, type}, raw) {
+  const from = type === 'image/jpeg' && scanStart(raw);
+  return from ? raw.subarray(from + bytes.length - scanStart(bytes)) : new Uint8Array();
+}
+
+// The hash to store for a photo. It names the file as it was first shared: the site may since have turned that photo
+// upright, or stored it without its orientation or with what followed the picture. raw is the file as sent; source is
+// the hash of the original file when the page converted it.
+export async function photoDigest(db, clean, raw, source) {
+  if (/^[a-f0-9]{64}$/.test(source || '')) return source;
+  const tail = leftOut(clean, raw), own = await sha256(clean.bytes);
+  for (const end of tail.length ? [new Uint8Array(), tail] : [tail]) {
+    const digest = bytes => new Blob([bytes, end]).arrayBuffer().then(sha256);
+    const same = await digest(clean.bytes);
+    if (await q(db, 'SELECT 1 AS ok FROM uploads WHERE digest=? LIMIT 1', same).first()) return same;
+    for (const angle of [90, 180, 270]) {
+      const original = await digest(cleanPhoto(clean.bytes, 360 - angle).bytes);
+      if (await q(db, 'SELECT 1 AS ok FROM uploads WHERE digest=? AND object_key LIKE ? LIMIT 1', original, '%-rot' + angle).first()) return original;
+    }
+    const plain = withoutOrientation(clean);
+    if (plain) {
+      const older = await digest(plain);
+      if (await q(db, 'SELECT 1 AS ok FROM uploads WHERE digest=? AND created<? LIMIT 1', older, ORIENTATION_KEPT).first()) return older;
+    }
   }
   return own;
 }

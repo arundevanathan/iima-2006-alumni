@@ -1596,14 +1596,14 @@ async function route(req, env, record, setViewer, ctx) {
     if (Number(req.headers.get('Content-Length'))>16*1024*1024) return invalid('Each photo must be 15 MB or smaller.');
     const sent=await data(), file=sent.get('photo');
     if (!(file instanceof File) || !file.size || file.size>15*1024*1024) return invalid('Each photo must be 15 MB or smaller.');
-    const clean=cleanPhoto(new Uint8Array(await file.arrayBuffer()));
+    const raw=new Uint8Array(await file.arrayBuffer()), clean=cleanPhoto(raw);
     if (!clean) return invalid('Choose a JPEG or PNG photo.');
     const object='social/'+id();
     await env.MEDIA.put(object,clean.bytes,{httpMetadata:{contentType:clean.type}});
     let inserted;
     try {
       inserted=await one('INSERT OR IGNORE INTO uploads VALUES(?,?,?,?,?,?,NULL,?) RETURNING id',
-        photoId,me,object,clean.type,await photoDigest(db,clean,str(sent,'source',64)),'',now());
+        photoId,me,object,clean.type,await photoDigest(db,clean,raw,str(sent,'source',64)),'',now());
     } finally {
       if (!inserted) await env.MEDIA.delete(object);
     }
@@ -1659,9 +1659,9 @@ async function route(req, env, record, setViewer, ctx) {
     const order=staged.filter(photo=>!droppedPhotos.some(p=>p.id===photo)), fresh=[], seen=new Set();
     for (const [index,image] of files.entries()) {
       if (image.size>15*1024*1024) return invalid('Each photo must be 15 MB or smaller.');
-      const clean = cleanPhoto(new Uint8Array(await image.arrayBuffer()));
+      const raw = new Uint8Array(await image.arrayBuffer()), clean = cleanPhoto(raw);
       if (!clean) return invalid('Choose a JPEG or PNG photo. Re-export unsupported photos as JPEG.');
-      const digest = await photoDigest(db,clean);
+      const digest = await photoDigest(db,clean,raw);
       if (seen.has(digest)||(await knownPhotos(db,postVisible,[digest])).size) continue;
       seen.add(digest);
       fresh.push({id:id(),clean,digest,caption:str(f,'caption_'+index,240)});

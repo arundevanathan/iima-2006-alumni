@@ -6,7 +6,7 @@ import { fixture } from './fixture.mjs';
 import { jpegOrientation, pngOrientation, cleanPhoto } from '../image-orientation.mjs';
 import { VIDEO_PART } from '../memory-video.mjs';
 import { videoScript } from '../video-client.mjs';
-import { fillDigests } from '../duplicates.mjs';
+import { fillDigests, photoDigest } from '../duplicates.mjs';
 import { socialScript } from '../social.mjs';
 
 const client = new Function(videoScript + ';return {withoutLocation,sendVideo};')();
@@ -156,6 +156,22 @@ test('a converted photo is recognised by the hash of the file it came from', asy
   assert.equal(s.count('uploads'), 1);
   await s.publish({photos: [await s.stage(jpeg(3), s.mine, {source: 'nonsense'})]});
   assert.equal(s.count('uploads'), 2);
+});
+
+test('a photo stored with a second picture after its end matches the same file cleaned without it', async () => {
+  const {sqlite, env} = await setup(), sha = bytes => createHash('sha256').update(bytes).digest('hex');
+  const extra = Uint8Array.of(255, 216, 9, 255, 217), join = (...parts) => Uint8Array.from(Buffer.concat(parts));
+  const store = (digest, key, created) => { sqlite.exec('DELETE FROM uploads'); sqlite.prepare("INSERT INTO uploads VALUES('u',1,?,'image/jpeg',?,'',NULL,?)").run(key, digest, created); };
+  const seen = (picture, raw) => photoDigest(env.DB, {bytes: picture, type: 'image/jpeg'}, raw);
+  const raw = join(withDetails(1), extra), old = sha(join(jpeg(1), extra));
+  assert.equal(await seen(jpeg(1), raw), sha(jpeg(1)));   // nothing stored: the picture alone
+  store(old, 'social/u', Date.now());
+  assert.equal(await seen(jpeg(1), raw), old);
+  // Also when the site has turned it upright since, or stored it without its orientation.
+  store(old, 'social/u-rot90', Date.now());
+  assert.equal(await seen(jpeg(1, 6), join(jpeg(1, 6), extra)), old);
+  store(old, 'social/u', Date.parse('2026-11-25'));
+  assert.equal(await seen(jpeg(1, 6), join(jpeg(1, 6), extra)), old);
 });
 
 test('photos sent straight with the form are checked the same way', async () => {
