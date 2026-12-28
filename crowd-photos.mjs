@@ -19,11 +19,14 @@ export async function crowdSchema(db) {
 // Only a finished scan counts: a photo still waiting, failed or unreadable may well show a batchmate. A match of any
 // kind (a tag waiting in shadow, or someone who pressed Not me) also means the photo is not just strangers.
 // Left alone: photos shared on their own or imported by hand, and photos a Literary Desk story uses.
+// CROSS JOIN keeps the order: the scans once, then one lookup each. Left to itself SQLite read every scan for every
+// memory and every tag for every photo, which went over D1's CPU limit (28 Dec 2026).
 const crowds = visible => `SELECT u.id,u.post,s.faces FROM face_scans s
-  JOIN active_uploads u ON u.id=substr(s.media,6) JOIN posts p ON p.id=u.post
+  CROSS JOIN uploads u ON u.id=substr(s.media,6) CROSS JOIN posts p ON p.id=u.post
   WHERE s.media LIKE 'post/%' AND s.status='done' AND s.faces>=?1 AND p.origin IS NULL AND ${visible}
     AND NOT EXISTS(SELECT 1 FROM crowd_photos c WHERE c.photo=u.id)
-    AND NOT EXISTS(SELECT 1 FROM photo_tags t WHERE t.media=s.media AND t.kind='person')
+    AND NOT EXISTS(SELECT 1 FROM removed_album_photos r WHERE r.photo=u.id)
+    AND NOT EXISTS(SELECT 1 FROM photo_tags t WHERE t.post=u.post AND t.media=s.media AND t.kind='person')
     AND NOT EXISTS(SELECT 1 FROM face_matches m WHERE m.media=s.media)
     AND EXISTS(SELECT 1 FROM active_uploads o WHERE o.post=u.post AND o.id<>u.id)
     AND NOT EXISTS(SELECT 1 FROM literary_articles a, json_each(a.photos) j WHERE j.value=u.id)
@@ -53,7 +56,7 @@ export async function removeCrowdPhotos(db, visible) {
     await db.batch([
       q(db, `INSERT OR IGNORE INTO crowd_photos(photo,post,faces,state,changed)
         SELECT json_extract(j.value,'$.id'),?2,json_extract(j.value,'$.faces'),'removed',?3 FROM json_each(?1) j
-        WHERE NOT EXISTS(SELECT 1 FROM photo_tags t WHERE t.media='post/'||json_extract(j.value,'$.id') AND t.kind='person')`, list, post, stamp),
+        WHERE NOT EXISTS(SELECT 1 FROM photo_tags t WHERE t.post=?2 AND t.media='post/'||json_extract(j.value,'$.id') AND t.kind='person')`, list, post, stamp),
       q(db, `INSERT OR IGNORE INTO removed_album_photos(photo,removed)
         SELECT c.photo,?2 FROM crowd_photos c JOIN json_each(?1) j ON c.photo=json_extract(j.value,'$.id') WHERE c.state='removed'`, list, stamp),
       fixCover(db, post),
