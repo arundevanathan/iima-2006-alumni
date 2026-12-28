@@ -9,7 +9,7 @@ Lessons from the test bench, kept here on purpose:
   every input shape it has seen);
 - SCRFD misses a face that fills the frame, so retry once with a black border round the image.
 """
-import base64, io, json, os, threading
+import base64, io, json, os, re, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -162,6 +162,99 @@ def orientation(data, quick=False):
             "faces": counts[best]}
 
 
+# ---------- videos ----------
+# A video arrives in pieces (POST /video?id=…&offset=…) and is kept on the container's disk while the Worker asks for
+# one frame at a time, so no request is long and a stopped container only means the job starts again.
+VIDEOS = os.path.join(tempfile.gettempdir(), "face-videos")
+STALE_S = 60 * 60
+
+
+class NoVideo(Exception):
+    """The video, or the part before this piece, is not on this container."""
+
+
+def video_file(key):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", key or ""):
+        raise ValueError("bad video id")
+    return os.path.join(VIDEOS, key)
+
+
+def video_piece(key, offset, data):
+    path = video_file(key)
+    os.makedirs(VIDEOS, exist_ok=True)
+    if offset == 0:
+        for name in os.listdir(VIDEOS):   # left behind by jobs that never finished
+            old = os.path.join(VIDEOS, name)
+            if time.time() - os.path.getmtime(old) > STALE_S:
+                os.remove(old)
+        open(path, "wb").close()
+    if not os.path.exists(path) or os.path.getsize(path) < offset:
+        raise NoVideo()
+    with open(path, "r+b") as out:   # a repeated piece simply overwrites itself
+        out.seek(offset)
+        out.write(data)
+        out.truncate()
+    return {"size": offset + len(data)}
+
+
+def open_video(key):
+    import cv2
+    path = video_file(key)
+    if not os.path.exists(path):
+        raise NoVideo()
+    video = cv2.VideoCapture(path, cv2.CAP_FFMPEG)   # turns phone videos upright by their rotation tag
+    if not video.isOpened():
+        raise ValueError("unreadable video")
+    return video
+
+
+def video_info(key):
+    import cv2
+    video = open_video(key)
+    try:
+        fps, frames = video.get(cv2.CAP_PROP_FPS), video.get(cv2.CAP_PROP_FRAME_COUNT)
+        if not (fps > 0 and frames > 0) or not video.read()[0]:
+            raise ValueError("unreadable video")
+        return {"duration": round(frames / fps, 3)}
+    finally:
+        video.release()
+
+
+def video_frame(key, seconds):
+    """One frame as JPEG bytes, or None if there is no picture at that time."""
+    import cv2
+    video = open_video(key)
+    try:
+        video.set(cv2.CAP_PROP_POS_MSEC, max(0.0, seconds) * 1000)
+        ok, frame = video.read()
+        if not ok:
+            return None
+        scale = MAX_SIDE / max(frame.shape[:2])
+        if scale < 1:
+            frame = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        ok, jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        return jpeg.tobytes() if ok else None
+    finally:
+        video.release()
+
+
+def video_request(path, query, data):
+    key = query.get("id", [""])[0]
+    if path == "/video":
+        return video_piece(key, int(query.get("offset", ["0"])[0]), data)
+    if path == "/video/info":
+        return video_info(key)
+    if path == "/video/done":
+        if os.path.exists(video_file(key)):
+            os.remove(video_file(key))
+        return {"ok": True}
+    with INFERENCE:
+        jpeg = video_frame(key, float(query.get("time", ["0"])[0]))
+        if jpeg is None:
+            return {"model": MODEL, "faces": [], "image": None}
+        return {**analyse(jpeg, "photo"), "image": base64.b64encode(jpeg).decode()}
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, status, payload):
         body = json.dumps(payload).encode()
@@ -179,6 +272,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urlparse(self.path)
+        if url.path in ("/video", "/video/info", "/video/frame", "/video/done"):
+            return self.do_video(url)
         if url.path not in ("/faces", "/orientation"):
             return self._send(404, {"error": "not found"})
         mode = parse_qs(url.query).get("mode", ["photo"])[0]
@@ -204,6 +299,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, result)
         except ValueError:
             return self._send(400, {"error": "unreadable image"})
+        except Exception:
+            return self._send(500, {"error": "analysis failed"})
+
+    def do_video(self, url):
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 <= length <= 20 * 1024 * 1024 or (url.path == "/video" and not length):
+            return self._send(400, {"error": "unreadable video"})
+        data = self.rfile.read(length)
+        try:
+            return self._send(200, video_request(url.path, parse_qs(url.query), data))
+        except NoVideo:
+            return self._send(409, {"error": "send the video again"})
+        except ValueError:
+            return self._send(400, {"error": "unreadable video"})
         except Exception:
             return self._send(500, {"error": "analysis failed"})
 

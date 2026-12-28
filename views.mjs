@@ -23,7 +23,7 @@ export const form=(action,body,label,extra='')=>`<form method="post" action="${e
 // "Not me" on the viewer's own automatic tag on a photo: the only control over automatic face tagging.
 function notMe(photo,me){
   const mine=JSON.parse(photo.linked_tags||'[]').some(tag=>tag.kind==='person'&&tag.member===me&&tag.origin==='auto');
-  return mine?`<div class="face-not-me"><span>You were found in this photo automatically.</span>${form('/faces/not-me',field('media',photo.media)+field('next','/posts/'+String(photo.source||'').split('/').pop()+'#photo-'+photo.media.replaceAll('/','-')),'Not me')}</div>`:'';
+  return mine?`<div class="face-not-me"><span>You were found in this ${photo.media.startsWith('video/')?'video':'photo'} automatically.</span>${form('/faces/not-me',field('media',photo.media)+field('next','/posts/'+String(photo.source||'').split('/').pop()+'#photo-'+photo.media.replaceAll('/','-')),'Not me')}</div>`:'';
 }
 const action=(url,name,label,values={})=>form(url,field('action',name)+Object.entries(values).map(([key,val])=>field(key,val)).join(''),label,'class="inline"');
 const report=(type,target)=>`<details><summary>Report ${e(type)}</summary>${form('/report',field('type',type)+field('target',target)+area('reason','What needs checking?','','required maxlength="1000"'),'Send report')}</details>`;
@@ -132,6 +132,7 @@ export function profileMemoryRows(rows,person){
     if(post.author===person||post.profile_album_tag)return [post];
     const photos=JSON.parse(post.collage_photos||'[]');
     const links=JSON.parse(post.profile_photo_links||'[]');
+    if(links.some(tag=>tag.kind==='person'&&tag.href==='/people/'+person&&tag.media==='video/'+post.id))return [post];
     const tagged=[...new Set(links.filter(tag=>tag.kind==='person'&&tag.href==='/people/'+person&&photos.includes(tag.media)).map(tag=>tag.media))];
     return tagged.map(media=>({...post,photo_scope:media,album_photo_total:photos.length,
       collage_photos:JSON.stringify([media]),album_cover:null,
@@ -139,8 +140,9 @@ export function profileMemoryRows(rows,person){
   });
 }
 
+const videoMedia=post=>'video/'+post.id;
 const memoryVideo=(post,preload='none')=>post.video_label
-  ?`<video class="memory-video" controls playsinline preload="${preload}" aria-label="${e(post.video_label)}" src="/media/video/${encodeURIComponent(post.id)}">Your browser does not support video playback.</video>`
+  ?`<video class="memory-video" controls playsinline preload="${preload}"${post.video_poster?` poster="${mediaSrc('video/'+post.id,768)}"`:''} aria-label="${e(post.video_label)}" src="/media/video/${encodeURIComponent(post.id)}">Your browser does not support video playback.</video>`
   :'';
 
 const memoryCards = (rows,priority=false) => rows.map((post,index)=>{
@@ -152,7 +154,7 @@ const memoryCards = (rows,priority=false) => rows.map((post,index)=>{
   const previews=album?[photo,...photos.filter(media=>media!==photo)].slice(0,3):[];
   const albumImages=previews.map((media,slot)=>`<span class="album-preview-tile"><img src="${mediaSrc(media,slot===0?480:256)}" srcset="${mediaSet(media,slot===0?[256,480,768]:[96,256,480])}" sizes="${slot===0?'(max-width: 490px) 63vw, (max-width: 850px) 30vw, 270px':'(max-width: 490px) 32vw, (max-width: 850px) 15vw, 135px'}" alt="" decoding="async" ${priority&&index<3&&slot===0?'fetchpriority="high"':'loading="lazy"'}>${slot===2&&photos.length>3?`<span class="album-more"><strong>+${photos.length-3}</strong><span>more photos</span></span>`:''}</span>`).join('');
   const image=photo?`<img src="${mediaSrc(photo,480)}" srcset="${mediaSet(photo,[480,768,1200])}" sizes="(max-width: 490px) 95vw, (max-width: 850px) 45vw, 400px" data-full-src="/media/${e(photo)}" alt="${e(album?title:'Memory shared by '+post.author_name)}" decoding="async" ${priority&&index<3?'fetchpriority="high"':'loading="lazy"'}>`:'';
-  return `<article class="collage-card${photo||video?'':' text-memory'}" data-post="${e(post.id)}"${!scoped&&photos.length===1?` data-single-photo="${e(photo)}"`:''}${scoped?` data-photo-scope="${e(post.photo_scope)}"`:''}>
+  return `<article class="collage-card${photo||video?'':' text-memory'}" data-post="${e(post.id)}"${!scoped&&(photos.length===1||(video&&!photos.length))?` data-single-photo="${e(photo||videoMedia(post))}"`:''}${scoped?` data-photo-scope="${e(post.photo_scope)}"`:''}>
     ${memoryAuthor(post)}
     <div class="collage-visual">
       ${video|| (album?`<a class="album-cover album-collage album-collage-${previews.length}" href="/posts/${e(post.id)}" aria-label="Open ${e(title)}, ${photos.length} photos">${albumImages}</a>`:
@@ -162,7 +164,7 @@ const memoryCards = (rows,priority=false) => rows.map((post,index)=>{
     <div class="memory-card-footer">
     ${scoped?`<p class="registry">Photo from ${e(title)}</p>`:''}
     ${album?`<h3 class="memory-album-title">${link('/posts/'+post.id,title)}</h3>`:''}
-    ${(photo||video)&&post.body&&!['Shared a yearbook photo.','Shared a photo.'].includes(post.body)?`<p class="memory-caption">${e(post.body)}</p>`:''}
+    ${(photo||video)&&post.body&&!['Shared a yearbook photo.','Shared a photo.','Shared a video.'].includes(post.body)?`<p class="memory-caption">${e(post.body)}</p>`:''}
     ${album?`<a class="album-open-link" href="/posts/${e(post.id)}">Tap to open album · ${photos.length} photos <span aria-hidden="true">→</span></a>`:''}
     ${video?`<a class="album-open-link" href="/posts/${e(post.id)}">Open memory <span aria-hidden="true">→</span></a>`:''}
     ${scoped?`<a class="album-open-link" href="/posts/${e(post.id)}#photo-${e(post.photo_scope.replaceAll('/','-'))}">Tap to open album · ${post.album_photo_total} photos <span aria-hidden="true">→</span></a><small style="display:block">Likes and comments are shared with the original memory.</small>`:''}
@@ -635,22 +637,24 @@ export const page={
     const chip = ({value,label}) => `<span class="topic-chip">${field('about',value)}<span>${value.startsWith('person:')?'@':'#'}${e(label)}</span><button type="button" data-remove-topic aria-label="Remove ${e(label)}">×</button></span>`;
     return form('/compose',field('id',key)+(next?field('next',next):'')+area('body','What do you remember?','','maxlength="4000" placeholder="Share a story or add a caption…"')+
       `<label class="memory-file-picker">Add photos<input type="file" name="images" accept="image/jpeg,image/png" multiple></label>
+      <label class="memory-file-picker" data-video-picker>Add a video<input type="file" data-video-input accept="video/mp4,video/quicktime,.mp4,.mov,.m4v"></label>
+      <p data-video-chosen hidden></p>
       <div data-album-title hidden>${input('title','Album title','','maxlength="120"')}</div>
       <p data-cover-hint hidden>Tap a thumbnail to choose the album cover.</p>
-      <p>Up to 300 photos. Originals are kept at full quality.</p><button type="button" data-remove-selected>Remove selected photos</button><ol class="photo-queue" data-photo-queue></ol><progress data-upload-progress hidden max="1" value="0" aria-label="Photo upload progress"></progress>
+      <p>Up to 300 photos and one video (MP4 or MOV, up to 1 GB). Originals are kept at full quality.</p><button type="button" data-remove-selected>Remove selected photos</button><ol class="photo-queue" data-photo-queue></ol><progress data-upload-progress hidden max="1" value="0" aria-label="Photo upload progress"></progress>
       <div class="memory-targets"><label>Add tags<input type="search" data-target-search placeholder="@classmate or #place or event" autocomplete="off"></label>
         <div data-target-results></div><div data-topic-chips>${selected.map(chip).join('')}</div>
       </div>
       <p data-compose-status role="status"></p>`,'Publish memory','enctype="multipart/form-data" data-compose');},
   albumEditor(item,photos,album,revision){
     const initial=JSON.stringify({photos:photos.map(p=>({id:p.id,name:p.caption||'Album photo',uploaded:true,existing:true})),cover:album?.cover||photos[0]?.id}).replaceAll('<','\u003c');
-    return page.compose(item.id).replace('action="/compose"','action="/posts/'+e(item.id)+'/album"').replace('data-compose','data-compose data-album-edit').replace('Publish memory','Save album').replace('class="memory-targets"','class="memory-targets" hidden').replace('</form>',field('revision',revision)+'<script type="application/json" data-album-initial>'+initial+'</script></form>')
+    return page.compose(item.id).replace('action="/compose"','action="/posts/'+e(item.id)+'/album"').replace('data-compose','data-compose data-album-edit').replace('Publish memory','Save album').replace('class="memory-targets"','class="memory-targets" hidden').replace('class="memory-file-picker" data-video-picker','class="memory-file-picker" data-video-picker hidden').replace(' and one video (MP4 or MOV, up to 1 GB)','').replace('</form>',field('revision',revision)+'<script type="application/json" data-album-initial>'+initial+'</script></form>')
       .replace('name="body"','name="body" data-initial="'+e(item.body)+'"').replace('name="title" value=""','name="title" value="'+e(album?.title||'Photo album')+'"');
   },
   post(item,comments,tags,photos,me,commentPosted=false){
     const url='/posts/'+item.id;
     const isAlbum=photos.length>1;
-    const caption=['Shared a yearbook photo.','Shared a photo.'].includes(item.body)?'':item.body;
+    const caption=['Shared a yearbook photo.','Shared a photo.','Shared a video.'].includes(item.body)?'':item.body;
     const gallery=isAlbum?`<section aria-label="Album photos" class="album-panels post-album-grid">${photos.map((photo,i)=>`<article class="album-photo-panel collage-card" data-post="${e(item.id)}" data-photo-scope="${e(photo.media)}" id="photo-${e(photo.media.replaceAll('/','-'))}">
       <a data-album-photo href="/media/${e(photo.media)}"><img src="${mediaSrc(photo.media,768)}" srcset="${mediaSet(photo.media,[480,768,1200])}" sizes="(max-width: 640px) calc(100vw - 3rem), (max-width: 1140px) calc(50vw - 3rem), min(31vw, 390px)" alt="${e(photo.caption||'Album photo '+(i+1))}" loading="${i<3?'eager':'lazy'}" ${i===0?'fetchpriority="high"':''} decoding="async"></a>
       <div class="album-photo-footer"><span>Photo ${i+1} of ${photos.length}</span>${photo.caption?`<p>${e(photo.caption)}</p>`:''}
@@ -663,7 +667,9 @@ export const page={
       <div data-memory-tags>${memoryTags(photo)}</div>${notMe(photo,me)}${tagControls('this photo')}</section>
       <dialog class="memory-dialog album-viewer memory-single-viewer" aria-label="Memory photo">${icon('close','Close','data-close')}<img alt="" sizes="100vw"><div hidden><button type="button" data-album-prev hidden>Previous</button><span role="status"></span><button type="button" data-album-next hidden>Next</button></div><p><a data-album-original target="_blank" rel="noopener">Open full-size original</a></p></dialog>`).join('');
     return `<article class="memory-detail" data-post="${e(item.id)}">${memoryAuthor(item)}${caption?`<p class="story">${e(caption)}</p>`:''}
+      ${item.video_label?`<section data-post="${e(item.id)}" data-photo-scope="${e(videoMedia(item))}" id="photo-${e(videoMedia(item).replaceAll('/','-'))}" class="album-photo-panel memory-single-panel">
       ${memoryVideo(item,'metadata')}
+      <div data-memory-tags>${memoryTags({linked_tags:item.video_tags})}</div>${notMe({media:videoMedia(item),source:url,linked_tags:item.video_tags},me)}${tagControls('this video')}</section>`:''}
       ${isAlbum?`<p>${photos.length} photos</p>`:gallery}
       <div data-memory-tags>${memoryTags(item)}</div>${tagControls(isAlbum?'the album':'this memory')}
       ${action(url,'like',item.liked?'Unlike':'Like',{liked:item.liked?0:1})} ${badge(item.likes+' likes')}</article>${isAlbum?gallery:''}`+
@@ -684,7 +690,7 @@ export const page={
       <p><strong>Mode:</strong> ${e(modes[data.mode])}. Set <code>FACE_TAGGING</code> to off, shadow or on in the Cloudflare dashboard.</p>
       <p><strong>Members without a profile picture (2006 photos):</strong> ${e(data.ready2006?modes[data.mode2006]:'Off: run migrations/0021_face_refs_2006.sql first')}. Set <code>FACE_TAGGING_2006</code>; it never goes further than <code>FACE_TAGGING</code>.</p>
       ${queued?`<p class="notice">Queued ${queued} photos for scanning.</p>`:''}${Number.isFinite(published)?`<p class="notice">Published ${published} tags.</p>`:''}
-      <dl class="face-stats">${stat('Photos on the site',c.photos)}${stat('Scanned',c.scanned)}${stat('Failed scans',c.failed)}${stat('Faces found',c.faces)}
+      <dl class="face-stats">${stat('Photos and videos on the site',c.photos)}${stat('Scanned',c.scanned)}${stat('Failed scans',c.failed)}${stat('Faces found',c.faces)}
         ${stat('Members with a profile picture',c.eligible)}${stat('Found through 2006 photos only',c.found2006)}${stat('Yearbook PDF faces imported',c.archive)}${stat('Shadow matches',c.shadow)}${stat('Automatic tags',c.auto)}${stat('Removed with Not me',c.removed)}</dl>
       <div class="face-admin-actions">${form('/admin/faces',field('action','scan-all'),'Scan all photos now')}
         ${data.mode==='on'&&c.shadow?form('/admin/faces',field('action','publish'),'Publish shadow matches as tags'):''}</div>
@@ -700,10 +706,10 @@ export const page={
   photosOfYou(list,removed=0,galaxy=false){
     const galaxyLink=galaxy?'<p class="galaxy-link"><a href="/galaxy">Who were you always photographed with?</a></p>':'';
     if(!list.length)return galaxyLink+(removed>0?`<p role="status">Removed ${removed} ${removed===1?'tag':'tags'} from your gallery.</p>`:'')+'<p class="sub">No photos of you yet. When batchmates share photos you’re in, they’ll appear here.</p>';
-    return `${galaxyLink}<section class="personal-gallery" data-personal-gallery><div class="personal-gallery-intro"><div><p class="personal-gallery-count">${list.length} ${list.length===1?'photo':'photos'} of you</p><p>Tap a photo to browse your memories in full size.</p></div></div>
+    return `${galaxyLink}<section class="personal-gallery" data-personal-gallery><div class="personal-gallery-intro"><div><p class="personal-gallery-count">${list.length} ${list.some(p=>p.media.startsWith('video/'))?(list.length===1?'video':'photos and videos'):(list.length===1?'photo':'photos')} of you</p><p>Tap a photo to browse your memories in full size.</p></div></div>
       ${removed>0?`<p class="personal-gallery-feedback" role="status">Removed ${removed} ${removed===1?'tag':'tags'} from your gallery.</p>`:''}
       <form action="/faces/gallery-remove" method="post" data-gallery-form><div class="personal-gallery-toolbar"><p>Notice images in which you are not there? Select them and remove them.</p><div class="gallery-actions"><button type="button" data-gallery-group aria-pressed="false">By album</button><button type="button" data-gallery-select>Select photos</button><button type="button" data-gallery-cancel hidden>Cancel</button><button type="submit" data-gallery-remove hidden disabled>Remove selected</button></div><span class="gallery-selection-status" aria-live="polite"></span></div>
-      <div class="personal-gallery-grid">${list.map((p,i)=>`<figure class="personal-gallery-photo" data-source-post="${e(p.post)}"><a data-album-photo data-album-label="${e(p.album_title||'')}" data-uploader="${e(p.uploader_name||'A batchmate')}" data-memory-href="/posts/${e(p.post)}" href="/media/${e(p.media)}"><img src="${mediaSrc(p.media,768)}" srcset="${mediaSrc(p.media,480)} 480w, ${mediaSrc(p.media,768)} 768w, ${mediaSrc(p.media,1200)} 1200w" sizes="(max-width:600px) 48vw, (max-width:1000px) 48vw, 33vw" alt="Photo ${i+1} of you" loading="lazy" decoding="async"></a><figcaption class="gallery-source"><strong>${e(p.album_title?'From: '+p.album_title:'From a batch memory')}</strong><div class="gallery-source-meta"><span>Uploaded by ${e(p.uploader_name||'A batchmate')}</span><a href="/posts/${e(p.post)}">${p.album_title?'View album':'View memory'} ↗</a></div></figcaption><label class="gallery-selection" hidden><input type="checkbox" name="media" value="${e(p.media)}" aria-label="Select photo ${i+1}"><span aria-hidden="true">✓</span></label></figure>`).join('')}</div></form>
+      <div class="personal-gallery-grid">${list.map((p,i)=>`<figure class="personal-gallery-photo" data-source-post="${e(p.post)}"><a data-album-photo data-album-label="${e(p.album_title||'')}" data-uploader="${e(p.uploader_name||'A batchmate')}" data-memory-href="/posts/${e(p.post)}" href="/media/${e(p.media)}"><img src="${mediaSrc(p.media,768)}" srcset="${mediaSrc(p.media,480)} 480w, ${mediaSrc(p.media,768)} 768w, ${mediaSrc(p.media,1200)} 1200w" sizes="(max-width:600px) 48vw, (max-width:1000px) 48vw, 33vw" alt="Photo ${i+1} of you" loading="lazy" decoding="async"></a><figcaption class="gallery-source"><strong>${p.media.startsWith('video/')?'▶ Video · ':''}${e(p.album_title?'From: '+p.album_title:'From a batch memory')}</strong><div class="gallery-source-meta"><span>Uploaded by ${e(p.uploader_name||'A batchmate')}</span><a href="/posts/${e(p.post)}">${p.album_title?'View album':'View memory'} ↗</a></div></figcaption><label class="gallery-selection" hidden><input type="checkbox" name="media" value="${e(p.media)}" aria-label="Select photo ${i+1}"><span aria-hidden="true">✓</span></label></figure>`).join('')}</div></form>
       <dialog class="memory-dialog album-viewer personal-gallery-viewer" aria-label="Photos of you viewer">${icon('close','Close','data-close')}<img alt="" sizes="100vw"><div><button type="button" data-album-prev>Previous</button><span role="status"></span><button type="button" data-album-next>Next</button></div><p data-gallery-viewer-source></p><p><a data-album-memory>Open original memory</a> · <a data-album-original target="_blank" rel="noopener">Full-size photo</a></p></dialog></section>`;
   },
   notifications(rows,me,unlocked=true){
@@ -716,10 +722,10 @@ export const page={
         const url='/notifications?open='+n.id;
         const catchup=n.kind==='catchup_request'||n.kind==='catchup_accepted';
         const requestAction=n.kind==='catchup_request'?(n.meet_request?(n.meet_accepted?'<p class="meet-status">You accepted this request.</p>':meetForm('accept',n.actor,'/notifications','Accept request','notification-accept',n.meet_request)):'<p class="meet-hint">This request is no longer active.</p>'):'';
-        const body=['Shared a yearbook photo.','Shared a photo.'].includes(n.memory_text)?'':n.memory_text;
+        const body=['Shared a yearbook photo.','Shared a photo.','Shared a video.'].includes(n.memory_text)?'':n.memory_text;
         const photo=n.anchor.startsWith('photo-');
         const found=n.event_key?.startsWith('found:'), foundAll=n.event_key?.startsWith('found-all:');
-        const foundLabel=foundAll?`We found you in ${Number(n.event_key.split(':')[1])} photo${Number(n.event_key.split(':')[1])===1?'':'s'}`
+        const foundLabel=foundAll?`We found you in ${Number(n.event_key.split(':')[1])} photo${Number(n.event_key.split(':')[1])===1?' or video':'s and videos'}`
           :found?(n.found_count>1?`You're in ${n.found_count} photos`:`You're in a photo`):'';
         const summary=n.comment_text||body;
         return `<article class="notification-card${n.is_read?'':' new'}">

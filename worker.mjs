@@ -8,7 +8,7 @@ import {spotlightRoute,topicName} from './spotlight.mjs';
 import {spotlightBanner} from './spotlight-banner.mjs';
 import {fundraisingListed,fundraisingRoute,fundraisingTeaser} from './fundraising.mjs';
 import {memorySearchPredicate,memorySearchArgs} from './memory-search.mjs';
-import {serveMemoryVideo} from './memory-video.mjs';
+import {serveMemoryVideo,videoUploadRoute,videoSchema,readyVideo,publishVideo,cleanVideos,noPoster} from './memory-video.mjs';
 import {literaryMemorySearch,literaryMemoryPickerScript} from './lsd-memory-picker.mjs';
 import {literaryStoryEditor} from './lsd-story-edit.mjs';
 import {parseLiteraryIds,readMemoryLinks} from './lsd-memory-links.mjs';
@@ -137,7 +137,13 @@ function lightTheme(req,env) {
 export default {
   queue: (batch, env) => handleQueue(batch, env),
   // The galaxy refresh runs even when face tagging fails or is off: manual tags change it too.
-  scheduled: async (event, env) => { try { await faceCron(env); } finally { await refreshGalaxy(env); } },
+  scheduled: async (event, env) => {
+    try { await faceCron(env); }
+    finally {
+      await cleanVideos(env).catch(error=>console.error('clean videos',error?.message));
+      await refreshGalaxy(env);
+    }
+  },
   async fetch(request, env, ctx) {
     try {
       const path=new URL(request.url).pathname;
@@ -650,7 +656,8 @@ async function route(req, env, record, setViewer, ctx) {
   }
   const aboutPerson = key => `(p.subject=${key} OR EXISTS(SELECT 1 FROM memory_about ma WHERE ma.post=p.id AND ma.kind='person' AND ma.target=CAST(CAST(${key} AS INTEGER) AS TEXT)))`;
   const aboutTopic = key => `(p.topic=${key} OR EXISTS(SELECT 1 FROM memory_about ma WHERE ma.post=p.id AND ma.kind='topic' AND ma.target=${key}) OR EXISTS(SELECT 1 FROM active_photo_tags pt WHERE pt.post=p.id AND pt.kind='topic' AND pt.target=${key}))`;
-  const postQuery = `SELECT p.*,(SELECT label FROM memory_videos WHERE post=p.id) AS video_label,r.name AS author_name,${portrait} AS author_portrait,(SELECT title FROM memory_albums WHERE post=p.id) AS album_title,(SELECT cover FROM memory_albums WHERE post=p.id) AS album_cover,t.title AS topic_title,subject.name AS subject_name,
+  const postQuery = `SELECT p.*,(SELECT label FROM memory_videos WHERE post=p.id) AS video_label,
+    ${await videoSchema(db)?'EXISTS(SELECT 1 FROM memory_video_posters WHERE post=p.id)':'0'} AS video_poster,r.name AS author_name,${portrait} AS author_portrait,(SELECT title FROM memory_albums WHERE post=p.id) AS album_title,(SELECT cover FROM memory_albums WHERE post=p.id) AS album_cover,t.title AS topic_title,subject.name AS subject_name,
     EXISTS(SELECT 1 FROM photos ph WHERE ph.submission=p.origin) AS has_legacy_photo,
     (SELECT a.id FROM active_uploads a WHERE a.post=p.id ORDER BY a.id LIMIT 1) AS feed_photo,
     (SELECT json_group_array(json_object('href',href,'label',label,'kind',kind)) FROM (
@@ -666,8 +673,9 @@ async function route(req, env, record, setViewer, ctx) {
         AND tt.hidden=0 AND tt.redirect IS NULL
       ORDER BY kind,label
     )) AS linked_tags,
-    -- A memory with one photo: who and what is tagged on that photo, for its card (albums keep their photo tags inside).
-    CASE WHEN (SELECT count(*) FROM active_uploads a WHERE a.post=p.id)+(SELECT count(*) FROM photos ph WHERE ph.submission=p.origin)=1
+    -- A memory with one photo or a video: who and what is tagged on it, for its card (albums keep their photo tags inside).
+    CASE WHEN (SELECT count(*) FROM active_uploads a WHERE a.post=p.id)+(SELECT count(*) FROM photos ph WHERE ph.submission=p.origin)
+        BETWEEN 1-EXISTS(SELECT 1 FROM memory_videos v WHERE v.post=p.id) AND 1
       THEN (SELECT json_group_array(json_object('href',href,'label',label,'kind',kind)) FROM (
         SELECT '/people/'||rr.id AS href,rr.name AS label,'person' AS kind FROM roster rr
         WHERE rr.id IN (SELECT CAST(pt.target AS INTEGER) FROM active_photo_tags pt WHERE pt.post=p.id AND pt.kind='person')
@@ -723,6 +731,12 @@ async function route(req, env, record, setViewer, ctx) {
     return rows.filter(row => {if (seen.has(row.object_key)) return false; seen.add(row.object_key); return true;});
   }
   if(videoPath&&!post){
+    // With a width it is the video's still, so every place that shows a tagged photo can show a tagged video.
+    if(u.searchParams.has('w')){
+      if(!await one(`SELECT 1 FROM memory_videos v JOIN posts p ON p.id=v.post WHERE p.id=? AND ${postVisible}`,videoPath[1]))return missing();
+      const still=await videoSchema(db)&&await one("SELECT object_key,'image/jpeg' AS type FROM memory_video_posters WHERE post=?",videoPath[1]);
+      return still?servePhoto(env,still,req,false,ctx):noPoster();
+    }
     const row=await one(`SELECT v.object_key,v.byte_length FROM memory_videos v JOIN posts p ON p.id=v.post
       WHERE p.id=? AND ${postVisible}`,videoPath[1]);
     return row?serveMemoryVideo(req,env.MEDIA,row):missing();
@@ -1588,6 +1602,10 @@ async function route(req, env, record, setViewer, ctx) {
     if (inserted) warmVariants(env,ctx,object,clean.type,memoryWidths);
     return json({id:photoId});
   }
+  if (post && path.startsWith('/compose/video')) {
+    const response=await videoUploadRoute({req,env,me,u,limit});
+    if (response) return response;
+  }
   if (path==='/compose') {
     const subject = Number(u.searchParams.get('person')) || null;
     if (!post) {
@@ -1606,7 +1624,8 @@ async function route(req, env, record, setViewer, ctx) {
     const staged = f.getAll('photoId').map(String);
     const title = str(f,'title',120);
     const photoCount = files.length+staged.length;
-    if (!/^[a-f0-9-]{36}$/.test(key) || (!body&&!photoCount)) return invalid('Add a photo or write a memory.');
+    const video = str(f,'videoId',50);
+    if (!/^[a-f0-9-]{36}$/.test(key) || (!body&&!photoCount&&!video)) return invalid('Add a photo or video, or write a memory.');
     if (photoCount>300 || new Set(staged).size!==staged.length || staged.some(photo=>! /^[a-f0-9-]{36}$/.test(photo))) return invalid('Choose up to 300 distinct photos.');
     if (photoCount>1 && !title) return invalid('Give your album a title.');
     const wantsJson=req.headers.get('Accept')==='application/json';
@@ -1615,6 +1634,7 @@ async function route(req, env, record, setViewer, ctx) {
     const success=async()=>wantsJson?json({html:page.memoryCards(await posts('p.id=?',[key],1)),url:done}):redirect(done);
     const original = await one('SELECT author FROM posts WHERE id=?',key);
     if (original) return original.author===me ? success() : missing();
+    if (video && !await readyVideo(db,video,me)) return invalid('The video has not finished uploading. Try again.');
     const selections=[...new Set(f.getAll('about').map(String))];
     if (selections.length>30) return invalid('Choose up to 30 tags.');
     if (staged.length) {
@@ -1625,7 +1645,8 @@ async function route(req, env, record, setViewer, ctx) {
         return invalid('One or more photos are unavailable.');
       }
     }
-    const jobs = [sql('INSERT INTO posts(id,author,body,created) VALUES(?,?,?,?)',key,me,body||'Shared a photo.',now())];
+    const jobs = [sql('INSERT INTO posts(id,author,body,created) VALUES(?,?,?,?)',key,me,body||(photoCount?'Shared a photo.':'Shared a video.'),now())];
+    if (video) jobs.push(...publishVideo(db,video,me,key,'Video shared by '+member.name));
     for (const selected of selections) {
       const split=selected.indexOf(':');
       const kind=selected.slice(0,split), target=selected.slice(split+1).trim();
@@ -1741,12 +1762,14 @@ async function route(req, env, record, setViewer, ctx) {
         one('SELECT photo_order FROM memory_albums WHERE post=?',key)
       ]);
       const links=photosForTags(tagLinks);
+      item.video_tags=JSON.stringify(links.get('video/'+key)||[]);
       for(const photo of images) photo.linked_tags=JSON.stringify(links.get(photo.media)||[]);
       const order=album?new Map(JSON.parse(album.photo_order).map((photo,index)=>['post/'+photo,index])):null;
       if (order) images.sort((a,b)=>(order.get(a.media)??Infinity)-(order.get(b.media)??Infinity));
       return show(item.album_title || (images.length>1?'Photo album':'A batch memory'),page.post(item,comments,tags,images,me,u.searchParams.has('comment-posted')));
     }
     let savedComment,photoScope;
+    const taggable=media=>JSON.parse(item.collage_photos||'[]').includes(media)||(!!item.video_label&&media==='video/'+key);
     if (action==='like') {
       if (f.get('liked')==='1') await run('INSERT OR IGNORE INTO likes VALUES(?,?)',key,me);
       else await run('DELETE FROM likes WHERE post=? AND member=?',key,me);
@@ -1758,7 +1781,7 @@ async function route(req, env, record, setViewer, ctx) {
       await run('INSERT INTO comments(id,post,author,body,created) VALUES(?,?,?,?,?)',savedComment.id,key,me,body,now());
     } else if (action==='tag-add') {
       photoScope=str(f,'photo',100);
-      if (photoScope && !JSON.parse(item.collage_photos||'[]').includes(photoScope)) return missing();
+      if (photoScope && !taggable(photoScope)) return missing();
       const selection=str(f,'tag',112);
       const [kind,target]=selection.includes(':')?[selection.slice(0,selection.indexOf(':')),selection.slice(selection.indexOf(':')+1).trim()]:['person',selection];
       if (!target || target.length>100) return invalid('Choose a tag.');
@@ -1790,7 +1813,7 @@ async function route(req, env, record, setViewer, ctx) {
       if(!/^\d+$/.test(target)) return invalid('Choose a classmate.');
       if (!await limit('tag:'+me,10,20)) return new Response('Please wait before correcting tags.',{status:429});
       if(photoScope){
-        if(!JSON.parse(item.collage_photos||'[]').includes(photoScope)) return missing();
+        if(!taggable(photoScope)) return missing();
         const tag=await one("SELECT target FROM active_photo_tags WHERE post=? AND media=? AND kind='person' AND target=?",key,photoScope,target);
         if(tag){
         const jobs=[sql("DELETE FROM photo_tags WHERE post=? AND media=? AND kind='person' AND target=?",key,photoScope,target)];
@@ -1869,11 +1892,13 @@ async function route(req, env, record, setViewer, ctx) {
       ${await faceSchema(db)?`(SELECT count(*) FROM photo_tags ft WHERE ft.post=n.post AND ft.kind='person' AND ft.target=CAST(n.recipient AS TEXT) AND ft.origin='auto')`:'0'} AS found_count,
       CASE
         WHEN n.anchor LIKE 'photo-post-%' THEN 'post/'||substr(n.anchor,12)
+        WHEN n.anchor LIKE 'photo-video-%' THEN 'video/'||p.id
         WHEN n.anchor LIKE 'photo-legacy-%' THEN 'legacy/'||p.id||'/'||substr(n.anchor,length(p.id)+15)
         WHEN a.cover IS NOT NULL THEN 'post/'||a.cover
         WHEN EXISTS(SELECT 1 FROM active_uploads u WHERE u.post=p.id) THEN
           (SELECT 'post/'||u.id FROM active_uploads u WHERE u.post=p.id ORDER BY u.id LIMIT 1)
         WHEN EXISTS(SELECT 1 FROM photos ph WHERE ph.submission=p.origin) THEN 'legacy/'||p.id||'/1'
+        WHEN EXISTS(SELECT 1 FROM memory_videos v WHERE v.post=p.id) THEN 'video/'||p.id
       END AS preview_media
       ${notificationFrom} LEFT JOIN meet_wishes w ON w.request_id=n.anchor AND n.kind IN ('catchup_request','catchup_accepted')
       LEFT JOIN roster r ON r.id=n.actor ${seedJoin}

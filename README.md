@@ -6,7 +6,7 @@ A private-by-sign-in alumni website for the [IIMA Class of 2006 reunion](https:/
 
 - **Sign-in** sends a one-time email link to the address on the alumni roster.
 - **Classmates and profiles** combine roster facts, selected enrichment, published yearbook entries, and owner edits. Owners can update their details and add Then / Now photos.
-- **Memories** supports text, photos, and albums, with likes, comments, classmate mentions, and topic tags. Photos and albums can be tagged separately.
+- **Memories** supports text, photos, albums, and videos, with likes, comments, classmate mentions, and topic tags. Photos and albums can be tagged separately.
 - **Reunion** shows confirmed attendees the agenda and editable logistics. Admins can see missing details and export attendee information.
 - **Notifications** shows in-app activity for mentions, likes, comments, and tags, with previews and links to the relevant memory.
 - **Admin View** shows submission, photo, and enrichment coverage, attendee logistics, moderation tools, and site analytics.
