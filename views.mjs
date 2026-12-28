@@ -1,4 +1,4 @@
-import {spotlightBannerCSS} from "./spotlight-banner.mjs";
+import {winnersCSS} from "./winners-banner.mjs";
 import {fundraisingCSS} from './fundraising.mjs';
 import {lsdCSS} from './lsd-style.mjs';
 import {tnCSS} from './tnite-style.mjs';
@@ -232,11 +232,11 @@ export const siteCSS = `
   ${lsdCSS}
   ${fundraisingCSS}
   ${agendaCSS}
-  ${spotlightBannerCSS}
-  .alumni-home :is(.tn-studio-teaser,.lsd-teaser){position:relative;isolation:isolate;cursor:pointer}
-  .alumni-home :is(.tn-tease-btn,.lsd-teaser .lsd-action){position:static}
-  .alumni-home :is(.tn-tease-btn,.lsd-teaser .lsd-action)::after{content:"";position:absolute;inset:0;z-index:2}
-  .alumni-home :is(.tn-studio-teaser,.lsd-teaser):focus-within{outline:2px solid var(--brick-fired);outline-offset:3px}
+  ${winnersCSS}
+  .alumni-home .lsd-teaser{position:relative;isolation:isolate;cursor:pointer}
+  .alumni-home .lsd-teaser .lsd-action{position:static}
+  .alumni-home .lsd-teaser .lsd-action::after{content:"";position:absolute;inset:0;z-index:2}
+  .alumni-home .lsd-teaser:focus-within{outline:2px solid var(--brick-fired);outline-offset:3px}
 
   ${mobileNavCSS}
   ${memorialCSS}
@@ -369,7 +369,7 @@ export const page={
         button.disabled=false;
       }
     });`,
-  home(rows,next,key,me,meet={available:false},unlock=[],fresh=[],nudge=false,hasMemorial=false,tnite="",literary="",fundraising="",galaxy="",spotlight=""){
+  home(rows,next,key,me,meet={available:false},unlock=[],fresh=[],nudge=false,hasMemorial=false,winners="",literary="",fundraising="",galaxy=""){
     return `<div class="alumni-home"><section class="campus-hero">
       <div class="hero-art">${reunionArt}${countdown()?`<a class="seal-link" href="/reunion">${countdown()}</a>`:''}</div>
       <div><p class="class-label">26–28 December 2026 · Taj Amer, Jaipur</p>
@@ -377,8 +377,7 @@ export const page={
       <p class="hero-lede">Twenty years since LKP. Find your batchmates, trade the old stories, and see you in Jaipur.</p>
       <div class="hero-actions"><a class="cta cta-primary" href="/reunion#reunion-agenda">View agenda</a><a class="cta cta-quiet" href="/compose" data-compose-open>Share a memory</a><a class="cta cta-link" href="/people/${me}">Edit profile</a></div>
       </div></section>
-      ${spotlight}
-      ${tnite}
+      ${winners}
       ${fundraising}
       ${literary}
       ${nudge?`<p class="face-nudge"><a href="/people/${me}">Add a profile picture to be found in batch photos</a></p>`:''}

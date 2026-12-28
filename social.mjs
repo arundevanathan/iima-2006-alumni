@@ -1,5 +1,6 @@
 import {videoScript} from './video-client.mjs';
 import {photoScript} from './photo-client.mjs';
+import {winnersClient} from './winners-banner.mjs';
 
 export const socialScript = String.raw`
 (function socialInteractions(){
@@ -90,6 +91,7 @@ export const socialScript = String.raw`
   }
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   // Keep new completions at the start until the reader chooses to browse.
+${winnersClient}
   const freshStrip=document.querySelector('[data-fresh-strip]');
   if(freshStrip){
     const controls=[...freshStrip.parentElement.querySelectorAll('[data-fresh-step]')];

@@ -48,7 +48,7 @@ function reviewCard(section,live){
       <p>All preview rounds use fictional names and votes. Load the nominees for each 60-second vote in <a href="/poty/host">host controls</a>.</p>`:
     `<div class="review-faces">${spotlightSamples.map(s=>`<a href="${s.href}"><img src="${s.portrait}" alt="" width="245" height="370"><span>${s.name.split(' ')[0]}</span></a>`).join('')}</div>
        ${cta('/spotlight','View test spotlights')}
-       <nav aria-label="Review Spotlight Us"><a href="/#spotlight-feature-heading">Home banner</a><a href="/spotlight#spotlight-share">Submission form</a></nav>
+       <nav aria-label="Review Spotlight Us"><a href="/spotlight#spotlight-share">Submission form</a></nav>
        <p>Four fictional stories, one per topic. Tap a picture to read the line as a classmate would see it.</p>`}
     ${live?'':`<div class="review-launch"><a href="${launch}?section=${section}">Reset test data &amp; go live</a>
       <small>Review what will change before confirming.</small></div>`}
