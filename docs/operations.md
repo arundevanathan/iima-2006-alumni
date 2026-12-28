@@ -288,6 +288,25 @@ batch has run, a play sign is shown there. Videos already on the site are scanne
 `npx wrangler d1 execute iima-2006-alumni --remote --file migrations/0045_video_uploads.sql`. Then merge, which also
 rebuilds the face container. Without the migration the site works, but choosing a video says it cannot be shared yet.
 
+## Untagged crowd photos
+
+On 28 Dec 2026 Hari asked that photos showing a lot of people with nobody tagged be deleted, in every tagging pass. At
+the end of each run's finish job, once new faces have been matched, `crowd-photos.mjs` takes off photos with 10 or more
+faces (`CROWD_FACES`) and no person tag. They are hidden the way the album editor hides a photo
+(`removed_album_photos`); the file, faces and any tags stay. The uploader is not told.
+
+- **Not taken off:** photos whose face scan is waiting, failed or skipped; photos with a face match of any kind,
+  including one refused with "Not me"; a memory's only photo; imported albums (`posts.origin`); photos a Literary Desk
+  story uses; and anything marked `kept` in `crowd_photos`.
+- **Only while tagging is fully on.** With `FACE_TAGGING` or `FACE_TAGGING_2006` off or in shadow nothing is taken off,
+  because untagged photos may then be full of batchmates.
+- **It cannot tell a posed group from an audience.** Look through `/admin/faces`, "Untagged crowd photos taken off", now
+  and then; **Put back** returns a photo to its album and marks it `kept`, so it is never taken off again.
+- **Turning it on:** run `migrations/0047_crowd_photos.sql`. Until then nothing happens. To protect photos beforehand,
+  insert them into `crowd_photos` with state `kept`.
+- **To undo everything:** `DELETE FROM removed_album_photos WHERE photo IN (SELECT photo FROM crowd_photos WHERE
+  state='removed'); UPDATE crowd_photos SET state='kept' WHERE state='removed';`
+
 ## Duplicate uploads
 
 A photo or video that is already in a memory batchmates can see is dropped when anyone shares the same file again, and
