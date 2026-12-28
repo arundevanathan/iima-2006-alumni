@@ -9,15 +9,6 @@ const shared=`
 .py-mini span{width:1.5em;height:1.9em;border-radius:2em 2em 0 0;padding-top:.13em;color:var(--ivory);background:var(--rim);text-align:center}
 .py-mini span:nth-child(2),.py-mini span:nth-child(5){color:#071b2a}.py-mini span:nth-child(even){height:2.4em}.py-mini span:nth-child(3){height:3em}
 `;
-export const potyBannerCSS=shared+`
-a.py-banner{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:clamp(1.2rem,3vw,2.3rem);background:var(--indigo);color:var(--ivory);border:1px solid #e4c08a66;border-radius:var(--r);margin:1.5rem auto;line-height:1.35}
-.py-banner .py-kicker,.py-banner strong{color:#e4c08a}
-.py-banner strong{display:block;font:650 clamp(1.8rem,3vw,2.75rem)/1.1 var(--serif);margin:.3rem 0}
-.py-banner i,.py-head i{font-size:.74em;font-weight:450}
-.py-banner b{border-bottom:1px solid #e4c08a}
-a.py-banner:hover b{color:#e4c08a}
-@media(max-width:480px){.py-banner .py-mini{font-size:1.1rem}.py-banner strong i{display:block}}
-`;
 export const potyCSS=shared+`
 .py{overflow-wrap:anywhere;line-height:1.4}
 .py :is(h1,h2,p){margin:0}

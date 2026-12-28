@@ -1,5 +1,5 @@
 import {projector,projectorCSS} from './poty-stage.mjs';
-import {potyCSS, potyBannerCSS} from './poty-style.mjs';
+import {potyCSS} from './poty-style.mjs';
 
 // Self-contained so the isolated rehearsal can render the same components in the browser.
 export function renderPoty(model) {
@@ -208,14 +208,6 @@ function desk(m,a) {
   const a=m.awards.find(b=>b.id===Number(m.focus)) || (m.view==='stage'?null:m.awards[0]);
   return m.view==='stage'?stage(a):desk(m,a);
 }
-export function potyBanner() {
-  const {miniature}=renderPoty();
-  return `<style>${potyBannerCSS}</style><a class="py-banner" href="/poty"><span>
-    <span class="py-kicker">Sun, 27 Dec · 7:30 pm · Jaigarh Banquet</span>
-    <strong>POTY Awards <i>(20 years later)</i></strong>
-    <span>Nominate or vote ahead of the ceremony. Your vote carries into the 60-second live round for each award.</span></span>${miniature}<b>View awards →</b></a>`;
-}
-
 export function potyPage(m) {
   return `<style>${potyCSS}${m.view==='stage'?projectorCSS:''}</style><div class="py" data-stamp="${String(m.stamp).replace(/[^0-9-]/g,"")}">
     ${m.view==='stage'?projector(m):renderPoty(m)}

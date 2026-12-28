@@ -142,7 +142,7 @@ test('launch clears review lines and old forms cannot publish to the batch',asyn
   const liveStory=await call('/spotlight/submission',classmate,submit({audience:'batch'}));
   assert.match(after(liveStory),/result=saved/);
   assert.match(await body(await call(after(liveStory),classmate)),/Your line is visible to batchmates/);
-  const liveHome=await body(await call('/',admin));
-  assert.match(liveHome,/I paint and &lt;sketch&gt; around town/);
-  assert.doesNotMatch(liveHome,/A trial line for review|Test spotlight · Organisers only|Organiser access · Sun/);
+  const livePage=await body(await call('/spotlight',admin));
+  assert.match(livePage,/I paint and &lt;sketch&gt; around town/);
+  assert.doesNotMatch(livePage,/A trial line for review|Test spotlight · Organisers only|Organiser access · Sun/);
 });

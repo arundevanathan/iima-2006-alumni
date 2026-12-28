@@ -8,7 +8,7 @@ test('the event allowlist controls banners, links, deep routes, scripts, forms a
   sqlite.exec('INSERT INTO reunion_event_access VALUES(2,1)');
   for(const path of ['/','/admin','/reunion','/people','/fundraising']){
     const html=await body(await call(path,admin));
-    assert.doesNotMatch(html,/href="\/(spotlight|poty)|class="spotlight-feature"|class="py-banner"/);
+    assert.doesNotMatch(html,/href="\/(spotlight|poty)/);
     if(path==='/reunion')assert.match(html,/Spotlight Us[\s\S]+POTY Awards/);
   }
   for(const path of ['/poty','/poty/host','/poty/stage','/poty/state','/poty/client.js','/spotlight','/spotlight/2','/spotlight/admin','/spotlight/admin/submissions.csv','/assets/spotlight-arts.webp']){
@@ -19,7 +19,6 @@ test('the event allowlist controls banners, links, deep routes, scripts, forms a
   for(const path of ['/','/reunion','/people']){
     const html=await body(await call(path,participant));
     assert.match(html,/href="\/poty"/);assert.match(html,/href="\/spotlight"/);
-    if(path==='/'){assert.match(html,/class="py-banner"/);assert.match(html,/class="spotlight-feature"/);}
   }
   assert.match(await body(await call('/poty/host',participant)),/Sabse Gyaani/);
   assert.equal((await call('/poty/action',participant,{action:'openAll',view:'host'})).status,303);

@@ -76,12 +76,12 @@ test('published features appear independently and follow changes to state',async
   sqlite.exec("UPDATE literary_access SET audience='members' WHERE id=1");
   links(await body(await call('/people',classmate)),{lsd:true});
   sqlite.prepare("UPDATE tnite_state SET live=?,action='publish',revision=1,actor=1,changed=0")
-    .run(JSON.stringify(settings('{"homeBanner":false}',[])));
+    .run(JSON.stringify(settings('{}',[])));
   links(await body(await call('/reunion',classmate)),{lsd:true,tnite:true});
   const home=await body(await call('/',classmate));
   links(home,{lsd:true,tnite:true});
   assert.doesNotMatch(home,/Enter T-NITE Wars|<section class="tn-studio-teaser"/);
-  assert.match(home,/<main>[\s\S]*class="giving-teaser"[\s\S]*class="lsd-teaser"/);
+  assert.match(home,/class="winners"[\s\S]*class="giving-teaser"[\s\S]*class="lsd-teaser"/);
   assert.equal((await call('/tnite',classmate)).status,200);
   assert.equal((await call('/tnite/studio',classmate)).status,404);
   assert.equal((await call('/tnite/volunteers',classmate)).status,404);
@@ -101,7 +101,7 @@ test('link-only T-NITE accepts attendee and outside signups without listing the 
   sqlite.exec(`INSERT INTO roster_sections(member,section) VALUES(1,'D'),(2,'A');
     INSERT INTO reunion_tracker(member,status,spouse,children) VALUES(2,'attending',1,1);`);
   sqlite.prepare("UPDATE tnite_state SET live=?,action='publish',revision=1,actor=1,changed=0")
-    .run(JSON.stringify(settings('{"homeBanner":false,"listed":false,"signup":true}',[])));
+    .run(JSON.stringify(settings('{"listed":false,"signup":true}',[])));
   for(const cookie of [supporter,attendee]){
     for(const route of ['/','/reunion','/people']){
       const html=await body(await call(route,cookie));

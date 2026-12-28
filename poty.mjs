@@ -41,6 +41,21 @@ export async function potyState(one){
   return {stamp:state.stamp+'-'+state.turnout,active:state.active,remaining:state.remaining};
 }
 
+// Winners the batch has already seen, for the Home banner. The hold matches the projector's reveal.
+// The section award is left out because the banner shows the T-Nite placings itself.
+export async function potyWinners(all) {
+  const awards=await all(`SELECT id,title,kind,finalists FROM poty_awards
+    WHERE phase='revealed' AND kind!='section' AND updated+11000<=${clock} ORDER BY id`);
+  const votes=awards.length?await all('SELECT award,candidate,count(*) AS n FROM poty_votes GROUP BY award,candidate'):[];
+  return awards.map(({id,title,kind,finalists})=>{
+    const counts=new Map(votes.filter(v=>v.award===id).map(v=>[v.candidate,v.n]));
+    const picks=JSON.parse(finalists), high=Math.max(0,...picks.map(c=>counts.get(c.key)||0));
+    const winners=picks.filter(c=>polled(kind)?high>0&&counts.get(c.key)===high:c.winner);
+    return {id,title,winners:winners.map(({key,label})=>({label,
+      members:polled(kind)&&!groupName(kind,key)?key.split(':').map((id,i)=>({id:Number(id),name:label.split(' & ')[i]||label})):[]}))};
+  }).filter(a=>a.winners.length);
+}
+
 export async function potyModel({one,all,view,me,host,focus,notice=''}) {
   const managing=host&&view==='host', stage=view==='stage';
   const {stamp,remaining}=await potyState(one);

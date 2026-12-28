@@ -2,10 +2,10 @@ import {capsuleRoute} from './capsule.mjs';
 import {eventAccess,reviewRoute,launchShare} from './reunion-review.mjs';
 import {potyDemo} from './poty-demo.mjs';
 import {potyModel,potyAction,potyState} from './poty.mjs';
-import {potyPage,potyBanner} from './poty-view.mjs';
+import {potyPage} from './poty-view.mjs';
 import {potyClient,potyDemoClient} from './poty-client.mjs';
 import {spotlightRoute,topicName} from './spotlight.mjs';
-import {spotlightBanner} from './spotlight-banner.mjs';
+import {winnersBanner} from './winners-banner.mjs';
 import {fundraisingListed,fundraisingRoute,fundraisingTeaser} from './fundraising.mjs';
 import {memorySearchPredicate,memorySearchArgs} from './memory-search.mjs';
 import {serveMemoryVideo,videoUploadRoute,memoryVideos,videosProblem,publishVideos,cleanVideos,noPoster} from './memory-video.mjs';
@@ -17,7 +17,7 @@ import {literaryActions} from './lsd-submissions.mjs';
 import {literaryPhotos} from './lsd-related.mjs';
 import {literaryTeaser,literaryDesk,literaryArticle,literaryProfile} from './lsd.mjs';
 import {organizerSearchJS} from './tnite-search.mjs';
-import {studio,catalog,settings,teaser} from './tnite-studio.mjs';
+import {studio,catalog,settings} from './tnite-studio.mjs';
 import {standings,invitation,volunteerFamily,boundedVolunteer,volunteerChoice,configuredLeaders,volunteerNames,outsideEligibility,mergeVolunteer} from './tnite.mjs';
 import {orientationRoute} from './orientation-admin.mjs';
 import {cleanPhoto} from './image-orientation.mjs';
@@ -321,7 +321,6 @@ async function route(req, env, record, setViewer, ctx) {
   ]).then(([literary,state,eventRole])=>{
     const live=publishedTnite(state);
     return {events:eventRole,lsd:!!literary,tnite:!!(state?.can_review||(live&&live.listed!==false)),
-      tniteHome:!!(state?.can_review||(live&&live.homeBanner!==false)),
       fundraising:fundraisingListed,galaxy:galaxyVisible()};
   });
   // "Who did I hang with?" is shown to everyone when GALAXY=on, to admins only when GALAXY=admin.
@@ -546,18 +545,15 @@ async function route(req, env, record, setViewer, ctx) {
   if(!post && /^\/assets\/spotlight-(fitness|arts|impact|passion)\.webp$/.test(path))
     return eventAsset(env,path.slice('/assets/'.length));
   const spotlightURL = key => key ? '/media/'+key+'?w=256' : null;
-  // The home rail features four different people. The gallery shows every line.
-  const spotlightPeople = async (memberId=null,home=false) => {
-    const rows=await all(`WITH published AS (
-      SELECT a.*,row_number() OVER (PARTITION BY a.member ORDER BY a.updated DESC,a.topic) AS position
+  const spotlightPeople = async (memberId=null) => {
+    const rows=await all(`WITH selected AS (
+      SELECT a.*
       FROM spotlight_submissions a JOIN members m ON m.id=a.member AND m.suspended=0
       WHERE a.topic IN ('fitness','arts','impact','passion') AND (?=0 OR m.invited=1 OR m.role='admin') AND (? IS NULL OR a.member=?)
-    ), selected AS (
-      SELECT * FROM published WHERE (?=0 OR position=1) ORDER BY updated DESC,member,topic LIMIT ?
     )
     SELECT a.member,a.topic,a.line,a.updated,r.name,${portrait} AS portrait FROM selected a
       JOIN roster r ON r.id=a.member ${seedJoin}
-      ORDER BY a.updated DESC,a.member,a.topic`,+pilot,memberId,memberId,+home,home?4:-1,+pilot);
+      ORDER BY a.updated DESC,a.member,a.topic`,+pilot,memberId,memberId,+pilot);
     return rows.map(row=>({...row,portrait:spotlightURL(row.portrait)}));
   };
   if(path==='/spotlight'||path.startsWith('/spotlight/'))
@@ -1230,14 +1226,11 @@ async function route(req, env, record, setViewer, ctx) {
     return renderPage(summary.title,literaryArticle(article,photos,next),member,{home:true,active:summary.inIssue?'/lsd':'/'});
   }
   if (path==='/') {
-    const [{rows,next},meet,unlock,fresh,features,spotlights] = await Promise.all([
-      feed(9),meetSummary(),whatsappCompletion(),freshProfiles(),loadFeatureNav(),
-      events().then(role=>role.spotlight?spotlightPeople(null,true):null).catch(error=>{
-        if(/no such table:\s+(?:main\.)?spotlight_submissions\b/i.test(error?.message??''))return null;
-        throw error;
-      })
+    const [{rows,next},meet,unlock,fresh,features] = await Promise.all([
+      feed(9),meetSummary(),whatsappCompletion(),freshProfiles(),loadFeatureNav()
     ]);
-    return renderPage('Kal • Aaj • Aur Kal',page.home(rows,next,id(),me,meet,unlock,fresh,await faceNudge(env,me),!!await one("SELECT id FROM roster WHERE lower(trim(name))='sachin kumar suman'"),features.tniteHome?teaser():'',features.lsd?literaryTeaser():'',features.fundraising?fundraisingTeaser():'',galaxyHomeCard(await mySlice()),(spotlights?spotlightBanner(spotlights,topicName,escape,features.events.host&&!features.events.spotlightLive,features.events.spotlightLive):'')+(features.events.poty?potyBanner():'')),member,{home:true,active:'/'});
+    const winners=await winnersBanner({all,awards:features.events.poty,tnite:features.tnite,portraitSQL:portrait,seedJoin,pilot,e:escape});
+    return renderPage('Kal • Aaj • Aur Kal',page.home(rows,next,id(),me,meet,unlock,fresh,await faceNudge(env,me),!!await one("SELECT id FROM roster WHERE lower(trim(name))='sachin kumar suman'"),winners,features.lsd?literaryTeaser():'',features.fundraising?fundraisingTeaser():'',galaxyHomeCard(await mySlice())),member,{home:true,active:'/'});
   }
   if (tnEnabled && path==='/admin/reunion-performances' && !post) {
     const lead=await leadSection();

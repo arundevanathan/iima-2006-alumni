@@ -428,6 +428,14 @@ To invite nominations from the batch instead, leave the nominee list empty. On `
 
 Open `/poty/stage` on the projector. The stage follows the current vote and latest result, polling every five seconds. It shows turnout and keeps the tally hidden until reveal. The dorm competitions freeze the current confirmed alumni count or share of each dorm when locked. Counts exclude family guests, unknown dorms and the memorial entry. Record the winning T-Nite section from the judges separately.
 
+### Winners on Home
+
+Home carries one rolling strip of winners (`winners-banner.mjs`) in place of the Spotlight Us, POTY and T-NITE banners. Those pages and their menu links are unchanged.
+
+- POTY winners are read from awards in the `revealed` phase once POTY is launched. Ties are shown as joint winners. Revealing another award, such as a dorm competition, adds it without a deploy.
+- The TNite Wars 2026 placings are typed into `tniteResults` in that file. The section award (`Asli T-Nite Champions`) is left out of the strip to avoid saying it twice.
+- The strip can be swiped at any time, has a Pause button, and does not move for people who have reduced motion turned on.
+
 ## Dear 2031 · Time capsule
 
 Share https://iima-class-of-2006.in/time-capsule (public prompts, then roster sign-in). No attendance gate.
