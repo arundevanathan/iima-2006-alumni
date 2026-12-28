@@ -84,7 +84,7 @@ async function* zipParts(bucket, entries) {
   yield new Uint8Array(end.buffer);
 }
 
-async function locateOriginal(bucket, row) {
+export async function locateOriginal(bucket, row) {
   for (const key of row.keys ?? [row.object_key]) {
     const source = {...row, object_key:key};
     const object = await bucket.head(key);
@@ -97,8 +97,7 @@ async function locateOriginal(bucket, row) {
 export async function downloadWall(bucket, key, slots, {portraits=false}={}) {
   const selected = slots.flatMap((row, index) => row?.object_key || row?.keys?.length ? [{row, index}] : []);
   const digits = Math.max(3, String(slots.length).length);
-  const entries = [];
-  let offset = 0, directorySize = 0;
+  const files = [];
 
   // Check the originals before starting the response, with bounded R2 concurrency.
   for (let start = 0; start < selected.length; start += 6) {
@@ -111,26 +110,39 @@ export async function downloadWall(bucket, key, slots, {portraits=false}={}) {
         return new Response('Original for photo '+(index + 1)+' is unavailable. Reload the wall or replace that photo before downloading.', {status: 409});
       }
       const {source,object,extension} = located;
-      const name = encoder.encode(String(index + 1).padStart(digits, '0') + '.' + extension);
-      entries.push({row:source, index, name, size:object.size, etag:object.etag, offset});
-      offset += 46 + name.length + object.size;
-      directorySize += 46 + name.length;
+      files.push({row:source, index, object, name:String(index + 1).padStart(digits, '0') + '.' + extension});
     }
   }
+  return streamZip(bucket, files, 'memory-wall-' + key);
+}
+
+// files: [{row:{object_key}, index, object (from R2 head), name}]
+export function streamZip(bucket, files, filename) {
+  const entries = [];
+  let offset = 0, directorySize = 0;
+  for (const {row, index, object, name:text} of files) {
+    const name = encoder.encode(text);
+    entries.push({row, index, name, size:object.size, etag:object.etag, offset});
+    offset += 46 + name.length + object.size;
+    directorySize += 46 + name.length;
+  }
   const length = offset + directorySize + 22;
-  if (length >= zipLimit) return new Response('This wall exceeds the 4 GB ZIP limit.', {status: 413});
+  if (length >= zipLimit) return new Response('This download exceeds the 4 GB ZIP limit.', {status: 413});
 
   const parts = zipParts(bucket, entries);
-  return new Response(new ReadableStream({
+  let body = new ReadableStream({
     async pull(controller) {
       const result = await parts.next();
       if (result.done) controller.close();
       else controller.enqueue(result.value);
     },
     async cancel() { await parts.return(); },
-  }), {headers: {
+  });
+  // In a Worker this sends Content-Length, so browsers show progress and notice a download that was cut short.
+  if (typeof FixedLengthStream !== 'undefined') body = body.pipeThrough(new FixedLengthStream(length));
+  return new Response(body, {headers: {
     'Content-Type': 'application/zip',
-    'Content-Disposition': 'attachment; filename="memory-wall-' + key + '.zip"',
+    'Content-Disposition': 'attachment; filename="' + filename + '.zip"',
     'Cache-Control': 'private, no-store',
   }});
 }

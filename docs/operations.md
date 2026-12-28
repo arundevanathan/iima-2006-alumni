@@ -197,6 +197,11 @@ has one face and nobody else is tagged, it can be their hand-tagged face referen
 an album does not say which photo. Removing such a photo from "Photos of you" records it as `removed` in `face_matches`
 and leaves the memory's tag alone. Existing memory tags are picked up as references by the next **Scan all photos now**.
 
+**Download my photos and videos.** The button at the top of "Photos of you" serves `/photos-of-you.zip`: the originals
+of exactly what the signed-in person's gallery shows, streamed from R2 as an ordinary ZIP. Anything they removed is not
+in it. Files hold up to 200 items or about 1 GB (videos by their size, each photo counted as 5 MB); a bigger gallery gets
+one button per file (`?part=2`). An item whose original is missing is skipped and logged. Code: `gallery-download.mjs`.
+
 **Turning new photos upright.** Just before a memory photo's first face scan, and before a new portrait, Then or Now
 photo is first used as a reference, the same container's `/orientation` check looks at it. If it is confident that the photo is
 sideways or upside down (`candidate`), and at least two faces agree, a turned copy is stored under the old key plus `-rot90`, `-rot180` or `-rot270`, the
