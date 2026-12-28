@@ -1,6 +1,7 @@
 // "Download my photos and videos" on "Photos of you" (docs/operations.md): the originals of the member's own gallery as
 // ZIP files, streamed from R2.
 import { photosOfYou } from './faces.mjs';
+import { memoryVideos } from './memory-video.mjs';
 import { locateOriginal, streamZip } from './memory-wall-download.mjs';
 
 // A gallery that is too much for one file comes in several, so a phone never has to fetch one huge ZIP. Photo sizes are
@@ -13,7 +14,7 @@ const ids = (list, kind) => JSON.stringify([...new Set(list.map(p => p.media.spl
 // The gallery split into files, in gallery order: [{first, items, photos, videos}], first being the place of its first item.
 export async function galleryParts(db, gallery) {
   const sizes = new Map(gallery.some(isVideo)
-    ? (await rows(db, `SELECT 'video/'||post AS media,byte_length FROM memory_videos WHERE post IN (SELECT value FROM json_each(?))`,
+    ? (await rows(db, `SELECT 'video/'||id AS media,byte_length FROM ${await memoryVideos(db)} WHERE id IN (SELECT value FROM json_each(?))`,
       ids(gallery, 'video'))).map(v => [v.media, v.byte_length]) : []);
   const parts = [];
   let part, bytes;
@@ -39,7 +40,7 @@ export async function galleryZip(env, me, number) {
     rows(env.DB, `SELECT 'post/'||id AS media,object_key,type FROM active_uploads WHERE id IN (SELECT value FROM json_each(?))`, ids(part.items, 'post')),
     rows(env.DB, `SELECT 'legacy/'||p.id||'/'||ROW_NUMBER() OVER(PARTITION BY p.id ORDER BY ph.object_key) AS media,ph.object_key
       FROM posts p JOIN photos ph ON ph.submission=p.origin WHERE p.id IN (SELECT value FROM json_each(?))`, ids(part.items, 'legacy')),
-    rows(env.DB, `SELECT 'video/'||post AS media,object_key FROM memory_videos WHERE post IN (SELECT value FROM json_each(?))`, ids(part.items, 'video')),
+    rows(env.DB, `SELECT 'video/'||id AS media,object_key FROM ${await memoryVideos(env.DB)} WHERE id IN (SELECT value FROM json_each(?))`, ids(part.items, 'video')),
   ])).flat().map(row => [row.media, row]));
 
   const files = [];

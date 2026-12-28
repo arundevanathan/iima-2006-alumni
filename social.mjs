@@ -260,14 +260,18 @@ export const socialScript = String.raw`
     return d.saves;
   };
 
-  // The chosen video stays in this tab only: it can be far larger than a browser lets a page store.
-  const drawVideo=form=>{
-    const draft=drafts.get(form),box=form.querySelector('[data-video-chosen]');
-    box.hidden=!draft.video;box.replaceChildren();
-    if(!draft.video)return;
-    const remove=document.createElement('button');remove.type='button';remove.textContent='Remove video';
-    remove.onclick=()=>{if(form.dataset.saving)return;draft.video=null;drawVideo(form);};
-    box.append('Video: '+draft.video.file.name+' ('+Math.max(1,Math.round(draft.video.file.size/1048576))+' MB) ',remove);
+  // The chosen videos stay in this tab only: together they can be larger than a browser lets a page store.
+  const drawVideos=form=>{
+    const {videos}=drafts.get(form),list=form.querySelector('[data-video-queue]');
+    list.hidden=!videos.length;
+    list.replaceChildren(...videos.map(video=>{
+      const item=document.createElement('li'),name=document.createElement('span'),remove=document.createElement('button');
+      name.textContent=video.file.name+' ('+Math.max(1,Math.round(video.file.size/1048576))+' MB)';
+      remove.type='button';remove.textContent='Remove';remove.setAttribute('aria-label','Remove video '+video.file.name);
+      remove.onclick=()=>{if(form.dataset.saving)return;videos.splice(videos.indexOf(video),1);drawVideos(form);};
+      item.append(name,remove);
+      return item;
+    }));
   };
   const redrawPhotos=form=>{
     const draft=drafts.get(form);
@@ -328,7 +332,7 @@ export const socialScript = String.raw`
   };
   for(const composer of document.querySelectorAll('[data-compose]')){
     const initial=JSON.parse(composer.querySelector('[data-album-initial]')?.textContent||'{}');
-    const d={photos:(initial.photos||[]).map(p=>({...p,url:'/media/post/'+p.id+'?w=96'})),cover:initial.cover||null,initialTags:composer.querySelector('[data-topic-chips]').innerHTML,ready:false};
+    const d={videos:[],photos:(initial.photos||[]).map(p=>({...p,url:'/media/post/'+p.id+'?w=96'})),cover:initial.cover||null,initialTags:composer.querySelector('[data-topic-chips]').innerHTML,ready:false};
     drafts.set(composer,d);
     if(composer.elements.body.dataset.initial)composer.elements.body.value=composer.elements.body.dataset.initial;
     const initialRevision=composer.elements.revision?.value;const savedRevisionMismatch=form=>form.elements.revision?.value!==initialRevision;
@@ -685,16 +689,6 @@ export const socialScript = String.raw`
     }
   });
   document.addEventListener('change',event=>{
-    if(event.target.matches('[data-compose] [data-video-input]')){
-      const picker=event.target,file=picker.files[0],status=picker.form.querySelector('[data-compose-status]');
-      picker.value='';
-      if(!file)return;
-      if(file.size>1024*1024*1024){status.textContent='Each video must be 1 GB or smaller.';return;}
-      status.textContent='';
-      drafts.get(picker.form).video={id:crypto.randomUUID(),file};
-      drawVideo(picker.form);
-      return;
-    }
     if(event.target.matches('[data-compose] input[type=file]')){
       const picker=event.target, form=picker.form, draft=drafts.get(form), chosen=[...picker.files];
       const status=form.querySelector('[data-compose-status]');
@@ -702,10 +696,16 @@ export const socialScript = String.raw`
       status.textContent='';
       // Photos join in the order chosen; publishing waits for draft.loading, so it never leaves out one still converting.
       draft.loading=Promise.resolve(draft.loading).then(async()=>{
-        const problems=[];
-        for(const [index,file] of chosen.entries()){
+        // Videos are checked first, so one that cannot be shared is named before any photo is converted.
+        const {photos,videos,problems}=form.hasAttribute('data-album-edit')?{photos:chosen,videos:[],problems:[]}:await sortMedia(chosen,draft.videos.length);
+        const notice=form.querySelector('[data-media-problems]');
+        const report=()=>{notice.textContent=problems.join(' ');notice.hidden=!problems.length;};
+        report();
+        draft.videos.push(...videos.map(file=>({id:crypto.randomUUID(),file})));
+        drawVideos(form);
+        for(const [index,file] of photos.entries()){
           if(draft.photos.length===300){problems.push('An album can hold up to 300 photos.');break;}
-          status.textContent='Preparing photo '+(index+1)+' of '+chosen.length+'…';
+          status.textContent='Preparing photo '+(index+1)+' of '+photos.length+'…';
           try{
             const ready=await uploadablePhoto(file);
             const photo={id:crypto.randomUUID(),name:ready.file.name,file:ready.file,source:ready.source,url:URL.createObjectURL(ready.file),uploaded:false};
@@ -714,9 +714,9 @@ export const socialScript = String.raw`
           }catch(error){problems.push(error.message);}
         }
         redrawPhotos(form);
-        status.textContent=problems.join(' ');
-        // Publish was pressed meanwhile: stop there, so nobody publishes without a photo they chose.
-        if(problems.length&&form.dataset.saving)draft.photoProblem=status.textContent;
+        status.textContent='';report();
+        // Publish was pressed meanwhile: stop there, so nobody publishes without something they chose.
+        if(problems.length&&form.dataset.saving)draft.photoProblem=problems.join(' ');
       });
     }
     if(event.target.matches('[data-directory-filters] select'))event.target.form.requestSubmit();
@@ -749,7 +749,7 @@ export const socialScript = String.raw`
       await drafts.get(form).loading;
       const status=form.querySelector('[data-compose-status]');
       const button=form.querySelector('button[type=submit]');
-      if(drafts.get(form).photoProblem){status.textContent=drafts.get(form).photoProblem+' Press Publish again to go ahead without it.';drafts.get(form).photoProblem='';delete form.dataset.saving;return;}
+      if(drafts.get(form).photoProblem){status.textContent=drafts.get(form).photoProblem+' Press Publish again to go ahead.';drafts.get(form).photoProblem='';delete form.dataset.saving;return;}
       button.disabled=true;
       try{
         const draft=drafts.get(form), data=new FormData(form);
@@ -772,7 +772,7 @@ export const socialScript = String.raw`
         await persistDraft(form).catch(()=>{});
         const progress=form.querySelector('[data-upload-progress]');progress.hidden=false;progress.max=draft.photos.length||1;progress.value=draft.photos.filter(p=>p.uploaded).length;
         data.delete('images');
-        if(!draft.photos.length&&!draft.video&&!String(data.get('body')).trim())throw new Error('Add a photo or video, or write a memory.');
+        if(!draft.photos.length&&!draft.videos.length&&!String(data.get('body')).trim())throw new Error('Add a photo or video, or write a memory.');
         const picker=form.elements.images;
         picker.disabled=true;
         form.querySelectorAll('input,textarea,button:not([type=submit])').forEach(control=>{control.disabled=true;});
@@ -810,15 +810,24 @@ export const socialScript = String.raw`
         const publishing=draft.photos.filter(p=>p.uploaded);
         for(const photo of publishing)data.append('photoId',photo.id);
         if(publishing.length)data.set('cover',publishing.some(p=>p.id===draft.cover)?draft.cover:publishing[0].id);
-        if(draft.video){
+        if(draft.videos.length){
           const stay=event=>event.preventDefault();
           // A phone that goes to sleep stops the upload, so keep the screen on where the browser allows it.
           const awake=await navigator.wakeLock?.request('screen').catch(()=>null);
           addEventListener('beforeunload',stay);
-          progress.max=1;progress.value=0;status.textContent='Preparing video…';
-          try{await sendVideo(draft.video,request,share=>{progress.value=share;status.textContent='Uploading video… '+Math.floor(share*100)+'%. Keep this page open.';});}
+          const several=draft.videos.length>1,size=draft.videos.reduce((sum,{file})=>sum+file.size,0);
+          let sent=0;
+          progress.max=1;progress.value=0;
+          try{
+            for(const [index,video] of draft.videos.entries()){
+              const label=several?'video '+(index+1)+' of '+draft.videos.length:'video';
+              status.textContent='Preparing '+label+'…';
+              try{await sendVideo(video,request,share=>{progress.value=(sent+share*video.file.size)/size;status.textContent='Uploading '+label+'… '+Math.floor(share*100)+'%. Keep this page open.';});}
+              catch(error){throw several?new Error(video.file.name+': '+error.message):error;}
+              sent+=video.file.size;data.append('videoId',video.id);
+            }
+          }
           finally{removeEventListener('beforeunload',stay);awake?.release().catch(()=>{});}
-          data.set('videoId',draft.video.id);
         }
         status.textContent=form.hasAttribute('data-album-edit')?'Saving album…':'Publishing memory…';
         // The memory id is fixed per draft, so a retry after an unconfirmed publish never duplicates it.
@@ -830,7 +839,7 @@ export const socialScript = String.raw`
         if(!feed.querySelector('[data-post]'))feed.replaceChildren();
         addBatch(result.html,true);
         draft.photos.forEach(photo=>URL.revokeObjectURL(photo.url));
-        draft.photos.length=0;draft.cover=null;draft.video=null;drawVideo(form);
+        draft.photos.length=0;draft.cover=null;draft.videos.length=0;drawVideos(form);form.querySelector('[data-media-problems]').hidden=true;
         form.reset();
         form.querySelector('[data-topic-chips]').innerHTML=draft.initialTags;
         form.querySelector('[data-target-results]').replaceChildren();

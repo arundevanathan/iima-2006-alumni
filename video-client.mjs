@@ -1,6 +1,31 @@
 // Browser code for sharing a video, placed in /social.js by social.mjs. Kept as text, like the rest of that script,
 // because the deploy step rewrites real functions in ways that break outside the Worker.
+// These two limits hold here and on the server (memory-video.mjs). 1 MB is 1024 * 1024 bytes, as for photos.
+export const VIDEO_LIMIT_MB = 50, VIDEOS_PER_MEMORY = 10;
 export const videoScript = String.raw`
+const VIDEO_LIMIT_MB = ${VIDEO_LIMIT_MB}, VIDEOS_PER_MEMORY = ${VIDEOS_PER_MEMORY};
+
+// Split what was chosen in the one file picker into photos and videos, leaving out videos that cannot be shared.
+// "have" is how many videos the memory holds already; problems says what was left out, by name.
+async function sortMedia(files, have) {
+  const photos = [], videos = [], large = [], strange = [], extra = [];
+  for (const file of files) {
+    const kind = await photoKind(file).catch(() => '');
+    if (kind !== 'video' && !(file.type || '').startsWith('video/')) photos.push(file);
+    else if (file.size > VIDEO_LIMIT_MB * 1024 * 1024) large.push(file.name);
+    else if (kind !== 'video') strange.push(file.name);
+    else if (have + videos.length >= VIDEOS_PER_MEMORY) extra.push(file.name);
+    else videos.push(file);
+  }
+  const say = (names, one, many) => names.length ? [(names.length > 4 ? names.slice(0, 3).join(', ') + ' and ' + (names.length - 3) + ' more'
+    : names.join(', ').replace(/, ([^,]*)$/, ' and $1')) + ' ' + (names.length === 1 ? one : many)] : [];
+  return {photos, videos, problems: [
+    ...say(large, 'is over ' + VIDEO_LIMIT_MB + ' MB, so it was not added.', 'are over ' + VIDEO_LIMIT_MB + ' MB, so they were not added.'),
+    ...say(strange, 'is not an MP4 or MOV video, so it was not added.', 'are not MP4 or MOV videos, so they were not added.'),
+    ...say(extra, 'was not added: a memory can hold up to ' + VIDEOS_PER_MEMORY + ' videos.', 'were not added: a memory can hold up to ' + VIDEOS_PER_MEMORY + ' videos.'),
+  ]};
+}
+
 // Phones write where a video was filmed into it. Photos lose that when they are uploaded; so do videos. The details sit
 // in 'udta' and 'meta' boxes inside 'moov'. Each is turned into an empty 'free' box of the same size, so nothing else in
 // the file moves. Returns the file, or a Blob with those boxes blanked.

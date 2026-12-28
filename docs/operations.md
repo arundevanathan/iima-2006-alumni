@@ -269,24 +269,36 @@ photos are only scanned locally if you copy the two queue blocks from `wrangler.
 
 ## Videos
 
-A memory can hold one video (MP4 or MOV, up to 1 GB) beside its text and photos; several videos are several memories.
-The composer sends it in 5 MB parts to `/compose/video` (an R2 multipart upload), so a dropped connection only repeats a
-part and pressing Publish again carries on. The page must stay open: a video is not kept in the saved draft. Before
+A memory can hold up to 10 videos (MP4 or MOV, up to 50 MB each) beside its text and photos; Hari set both limits on 28 Dec
+2026. One button in the composer chooses photos and videos together. A video over 50 MB, or beyond the tenth, is left out
+as soon as it is chosen and named under the button; the other files stay. The server refuses them too. Both limits are in
+`video-client.mjs`, and 1 MB is 1024 × 1024 bytes. Videos shared before the limit stay as they are.
+
+A memory's first video is in `memory_videos` and has the media id `video/<memory id>`; the others are in
+`memory_more_videos` as `video/<upload id>`. Read them together with `memoryVideos()` in `memory-video.mjs`. The memory
+page shows them all, each with its own tags; a card shows the first and says how many there are. If one of several uploads
+fails, Publish carries on from there.
+
+The composer sends each video in 5 MB parts to `/compose/video` (an R2 multipart upload), so a dropped connection only repeats a
+part and pressing Publish again carries on. The page must stay open: videos are not kept in the saved draft. Before
 sending, the browser blanks the place and camera details phones write into the file, as photos already lose theirs. The
 video is stored and played as uploaded, never converted, so an HEVC ("high efficiency") file has no picture in browsers
 that cannot decode it. Uploads never published are deleted after a week by the 15-minute batch.
 
-**Tagging.** The face batch treats a video as one more item, `video/<memory id>`. `scanVideo` in `faces.mjs` copies it to
+**Tagging.** The face batch treats a video as one more item, `video/<id>`. `scanVideo` in `faces.mjs` copies it to
 the container in 8 MB pieces and asks for single frames: every 5 seconds if it is shorter than a minute, otherwise 10
 spread evenly over it (`frameTimes`; each is the middle of its stretch). The faces from all frames are stored under the
 video and matched by the same rules as a photo, so each member is tagged once. Tags can be added, removed or refused with
 Not me on the memory page, and count in "Photos of you" and "Who did I hang with?". A video is never used as a reference
-face. The frame with the most faces becomes the still shown before it plays, `/media/video/<memory id>?w=…`; until the
+face. The frame with the most faces becomes the still shown before it plays, `/media/video/<id>?w=…`; until the
 batch has run, a play sign is shown there. Videos already on the site are scanned by the first batch after the deploy.
 
 **Going live.** Run the migration first; it only adds tables:
 `npx wrangler d1 execute iima-2006-alumni --remote --file migrations/0045_video_uploads.sql`. Then merge, which also
 rebuilds the face container. Without the migration the site works, but choosing a video says it cannot be shared yet.
+Several videos in a memory need `migrations/0048_more_memory_videos.sql`, run the same way before the merge; it adds one
+table. Without it a memory can hold one video. If the code is ever reverted, keep the table: second and later videos
+disappear from the site but nothing is lost.
 
 ## Untagged crowd photos
 

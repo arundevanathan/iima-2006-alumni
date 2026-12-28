@@ -1,4 +1,5 @@
 import {VIDEO_PIECE, forgetDigest, notePart, noteVideo} from './duplicates.mjs';
+import {VIDEO_LIMIT_MB, VIDEOS_PER_MEMORY} from './video-client.mjs';
 
 // Only stream a video after the caller has checked its parent Memory's visibility.
 export async function serveMemoryVideo(req,bucket,row){
@@ -32,7 +33,7 @@ export async function serveMemoryVideo(req,bucket,row){
 
 // ---------- uploads (docs/operations.md, "Videos") ----------
 
-export const VIDEO_MAX = 1024 * 1024 * 1024;
+export const VIDEO_MAX = VIDEO_LIMIT_MB * 1024 * 1024;
 export const VIDEO_PART = VIDEO_PIECE;   // the smallest part R2 accepts: small enough to retry on a slow connection
 const KEEP_UNPUBLISHED_MS = 7 * 24 * 60 * 60 * 1000;
 const json = (data, status = 200) => Response.json(data, {status});
@@ -47,6 +48,28 @@ export async function videoSchema(db) {
   ready.add(db);
   return true;
 }
+
+// The same for migration 0048. Without it a memory can still hold one video.
+const readyMore = new WeakSet();
+export async function moreVideosSchema(db) {
+  if (readyMore.has(db)) return true;
+  try { await q(db, 'SELECT id FROM memory_more_videos LIMIT 0').all(); } catch { return false; }
+  readyMore.add(db);
+  return true;
+}
+
+// Every video in a memory as a table to select from: id (its media id is 'video/'||id), post, position, object_key,
+// byte_length, label and poster. The first video's id is the memory's own. "where" narrows both halves, by v.post.
+export async function memoryVideos(db, where = '') {
+  const poster = await videoSchema(db) ? '(SELECT s.object_key FROM memory_video_posters s WHERE s.post=v.post)' : 'NULL';
+  return `(SELECT v.post AS id,v.post,0 AS position,v.object_key,v.byte_length,v.label,${poster} AS poster FROM memory_videos v ${where}${
+    await moreVideosSchema(db) ? ` UNION ALL SELECT v.id,v.post,v.position,v.object_key,v.byte_length,v.label,v.poster FROM memory_more_videos v ${where}` : ''})`;
+}
+
+// Keep the still for a video, by its id.
+export const savePoster = (db, post, id, key) => id === post
+  ? q(db, 'INSERT INTO memory_video_posters VALUES(?,?) ON CONFLICT(post) DO UPDATE SET object_key=excluded.object_key', post, key).run()
+  : q(db, 'UPDATE memory_more_videos SET poster=? WHERE id=? AND post=?', key, id, post).run();
 
 // MP4 and QuickTime files are made of boxes: a 4-byte size, then a 4-letter name.
 const isVideo = bytes => bytes.length > 12 && ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(String.fromCharCode(...bytes.subarray(4, 8)));
@@ -66,10 +89,10 @@ export async function videoUploadRoute({req, env, me, u, limit}) {
   if (step === 'start') {
     const size = Number(form.get('size'));
     if (!Number.isSafeInteger(size) || size < 1) return say('Choose a video.');
-    if (size > VIDEO_MAX) return say('Each video must be 1 GB or smaller.');
+    if (size > VIDEO_MAX) return say(`Each video must be ${VIDEO_LIMIT_MB} MB or smaller.`);
     if (row && row.byte_length !== size) return say('This is a different video. Remove it and choose it again.');
     if (!row) {
-      if (!await limit('video:' + me, 60, 30)) return say('Video upload limit reached. Try again later.', 429);
+      if (!await limit('video:' + me, 60, 100)) return say('Video upload limit reached. Try again later.', 429);
       const key = 'videos/' + crypto.randomUUID();
       const upload = await env.MEDIA.createMultipartUpload(key, {httpMetadata: {contentType: 'video/mp4'}});
       await q(db, 'INSERT INTO video_uploads(id,owner,object_key,upload_id,byte_length,created) VALUES(?,?,?,?,?,?)',
@@ -111,14 +134,24 @@ export async function videoUploadRoute({req, env, me, u, limit}) {
   return json({id});
 }
 
-export const readyVideo = async (db, id, me) => await videoSchema(db) &&
-  !!await q(db, 'SELECT 1 AS ok FROM video_uploads WHERE id=? AND owner=? AND ready=1 AND post IS NULL', id, me).first();
+// Why these uploads cannot go into one memory, or '' when they can.
+export async function videosProblem(db, ids, me) {
+  if (!ids.length) return '';
+  if (ids.length > VIDEOS_PER_MEMORY || new Set(ids).size !== ids.length) return `Choose up to ${VIDEOS_PER_MEMORY} distinct videos.`;
+  const found = await videoSchema(db) && await q(db, `SELECT count(*) AS n FROM video_uploads
+    WHERE id IN (SELECT value FROM json_each(?)) AND owner=? AND ready=1 AND post IS NULL`, JSON.stringify(ids), me).first();
+  if (found?.n !== ids.length) return `${ids.length > 1 ? 'A' : 'The'} video has not finished uploading. Try again.`;
+  if (ids.length > 1 && !await moreVideosSchema(db)) return 'Only one video can be shared in a memory for now.';
+  return '';
+}
 
-// Statements that attach an uploaded video to a new memory.
-export const publishVideo = (db, id, me, post, label) => [
-  q(db, 'INSERT INTO memory_videos(post,object_key,byte_length,label) SELECT ?,object_key,byte_length,? FROM video_uploads WHERE id=? AND owner=? AND ready=1 AND post IS NULL', post, label, id, me),
+// Statements that attach uploaded videos to a new memory, in this order.
+export const publishVideos = (db, ids, me, post, label) => ids.flatMap((id, position) => [
+  position
+    ? q(db, 'INSERT INTO memory_more_videos(id,post,position,object_key,byte_length,label) SELECT id,?,?,object_key,byte_length,? FROM video_uploads WHERE id=? AND owner=? AND ready=1 AND post IS NULL', post, position, label, id, me)
+    : q(db, 'INSERT INTO memory_videos(post,object_key,byte_length,label) SELECT ?,object_key,byte_length,? FROM video_uploads WHERE id=? AND owner=? AND ready=1 AND post IS NULL', post, label, id, me),
   q(db, 'UPDATE video_uploads SET post=? WHERE id=? AND owner=? AND post IS NULL', post, id, me),
-];
+]);
 
 // Videos are large, so one that was never published is deleted after a week.
 export async function cleanVideos(env) {

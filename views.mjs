@@ -9,6 +9,7 @@ import {navigationLinks,mobileNavigation,mobileNavCSS} from './navigation.mjs';
 import { agendaCSS, renderAgenda } from './agenda.mjs';
 import { missingReunionDetails, outings, partySummary, reunionValues } from './reunion.mjs';
 import { socialScript } from './social.mjs';
+import { VIDEO_LIMIT_MB, VIDEOS_PER_MEMORY } from './video-client.mjs';
 import { fontFaces, theme, tokens, reunionBrandCSS } from './theme.mjs';
 export const escape = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const e=escape;
@@ -132,7 +133,9 @@ export function profileMemoryRows(rows,person){
     if(post.author===person||post.profile_album_tag)return [post];
     const photos=JSON.parse(post.collage_photos||'[]');
     const links=JSON.parse(post.profile_photo_links||'[]');
-    if(links.some(tag=>tag.kind==='person'&&tag.href==='/people/'+person&&tag.media==='video/'+post.id))return [post];
+    // Tagged in a video: the whole memory, showing that video first.
+    const videos=videosOf(post), mine=videos.find(video=>links.some(tag=>tag.kind==='person'&&tag.href==='/people/'+person&&tag.media==='video/'+video.id));
+    if(mine)return [{...post,videos:JSON.stringify([mine,...videos.filter(video=>video!==mine)])}];
     const tagged=[...new Set(links.filter(tag=>tag.kind==='person'&&tag.href==='/people/'+person&&photos.includes(tag.media)).map(tag=>tag.media))];
     return tagged.map(media=>({...post,photo_scope:media,album_photo_total:photos.length,
       collage_photos:JSON.stringify([media]),album_cover:null,
@@ -140,21 +143,22 @@ export function profileMemoryRows(rows,person){
   });
 }
 
-const videoMedia=post=>'video/'+post.id;
-const memoryVideo=(post,preload='none')=>post.video_label
-  ?`<video class="memory-video" controls playsinline preload="${preload}"${post.video_poster?` poster="${mediaSrc('video/'+post.id,768)}"`:''} aria-label="${e(post.video_label)}" src="/media/video/${encodeURIComponent(post.id)}">Your browser does not support video playback.</video>`
-  :'';
+// What the one file picker takes besides photos, and the words for it. The album editor leaves both out.
+const videoTypes=',video/mp4,video/quicktime,.mp4,.mov,.m4v', videoLimits=` and ${VIDEOS_PER_MEMORY} videos (MP4 or MOV, up to ${VIDEO_LIMIT_MB} MB each)`;
+const videosOf=post=>JSON.parse(post.videos||'[]');
+const memoryVideo=(video,preload='none')=>
+  `<video class="memory-video" controls playsinline preload="${preload}"${video.poster?` poster="${mediaSrc('video/'+video.id,768)}"`:''} aria-label="${e(video.label)}" src="/media/video/${encodeURIComponent(video.id)}">Your browser does not support video playback.</video>`;
 
 const memoryCards = (rows,priority=false) => rows.map((post,index)=>{
   const photos=JSON.parse(post.collage_photos||'[]');
   const scoped=!!post.photo_scope;
   const album=!scoped&&photos.length>1, photo=post.album_cover?'post/'+post.album_cover:photos[0];
   const title=post.album_title||'Photo album';
-  const video=memoryVideo(post);
+  const videos=videosOf(post), video=videos.length?memoryVideo(videos[0]):'';
   const previews=album?[photo,...photos.filter(media=>media!==photo)].slice(0,3):[];
   const albumImages=previews.map((media,slot)=>`<span class="album-preview-tile"><img src="${mediaSrc(media,slot===0?480:256)}" srcset="${mediaSet(media,slot===0?[256,480,768]:[96,256,480])}" sizes="${slot===0?'(max-width: 490px) 63vw, (max-width: 850px) 30vw, 270px':'(max-width: 490px) 32vw, (max-width: 850px) 15vw, 135px'}" alt="" decoding="async" ${priority&&index<3&&slot===0?'fetchpriority="high"':'loading="lazy"'}>${slot===2&&photos.length>3?`<span class="album-more"><strong>+${photos.length-3}</strong><span>more photos</span></span>`:''}</span>`).join('');
   const image=photo?`<img src="${mediaSrc(photo,480)}" srcset="${mediaSet(photo,[480,768,1200])}" sizes="(max-width: 490px) 95vw, (max-width: 850px) 45vw, 400px" data-full-src="/media/${e(photo)}" alt="${e(album?title:'Memory shared by '+post.author_name)}" decoding="async" ${priority&&index<3?'fetchpriority="high"':'loading="lazy"'}>`:'';
-  return `<article class="collage-card${photo||video?'':' text-memory'}" data-post="${e(post.id)}"${!scoped&&(photos.length===1||(video&&!photos.length))?` data-single-photo="${e(photo||videoMedia(post))}"`:''}${scoped?` data-photo-scope="${e(post.photo_scope)}"`:''}>
+  return `<article class="collage-card${photo||video?'':' text-memory'}" data-post="${e(post.id)}"${!scoped&&videos.length<2&&(photos.length===1||(video&&!photos.length))?` data-single-photo="${e(photo||'video/'+videos[0].id)}"`:''}${scoped?` data-photo-scope="${e(post.photo_scope)}"`:''}>
     ${memoryAuthor(post)}
     <div class="collage-visual">
       ${video|| (album?`<a class="album-cover album-collage album-collage-${previews.length}" href="/posts/${e(post.id)}" aria-label="Open ${e(title)}, ${photos.length} photos">${albumImages}</a>`:
@@ -166,7 +170,7 @@ const memoryCards = (rows,priority=false) => rows.map((post,index)=>{
     ${album?`<h3 class="memory-album-title">${link('/posts/'+post.id,title)}</h3>`:''}
     ${(photo||video)&&post.body&&!['Shared a yearbook photo.','Shared a photo.','Shared a video.'].includes(post.body)?`<p class="memory-caption">${e(post.body)}</p>`:''}
     ${album?`<a class="album-open-link" href="/posts/${e(post.id)}">Tap to open album · ${photos.length} photos <span aria-hidden="true">→</span></a>`:''}
-    ${video?`<a class="album-open-link" href="/posts/${e(post.id)}">Open memory <span aria-hidden="true">→</span></a>`:''}
+    ${video?`<a class="album-open-link" href="/posts/${e(post.id)}">Open memory${videos.length>1?' · '+videos.length+' videos':''} <span aria-hidden="true">→</span></a>`:''}
     ${scoped?`<a class="album-open-link" href="/posts/${e(post.id)}#photo-${e(post.photo_scope.replaceAll('/','-'))}">Tap to open album · ${post.album_photo_total} photos <span aria-hidden="true">→</span></a><small style="display:block">Likes and comments are shared with the original memory.</small>`:''}
     <div data-memory-tags>${scoped?memoryTags(post):cardTags(post)}</div>
     <div class="collage-actions">
@@ -263,7 +267,7 @@ export function render(title,body,member,{home=false,active=null,features,shareP
     <details class="account"><summary aria-label="My profile menu">${portrait(member,false)}</summary>
       <div class="account-menu">${link('/people/'+member.id,'View profile')}
       ${member.role==='admin'?link('/admin','Admin View'):''}${themeSwitch('in-menu')}${form('/logout','','Log out')}</div></details></nav>`:'';
-  return new Response(`<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(title)} · IIMA ’06</title><link rel="icon" href="/campus/logo.png"><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>${shareMeta(sharePreview)}<link rel="stylesheet" href="${siteStylesheet}"><body class="${home?'home ':''}${member?'member-site has-mobile-nav ':''}page-${slug}${banded?' page-band':''}"><header class="bar"><div class="mast"><a class="wordmark" href="/" aria-label="IIMA Class of 2006, home"><img src="/campus/logo.png" alt=""><span class="wm-iima">IIMA</span><span class="wm-class">Class of 2006</span></a>${nav}</div></header><main>${home?'':'<h1>'+e(title)+'</h1>'}${body}</main>${footer}${member?mobileNavigation(current,features):''}${member?'<script data-member="'+member.id+'" src="/social.js?v=29" defer></script>':''}</body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+  return new Response(`<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(title)} · IIMA ’06</title><link rel="icon" href="/campus/logo.png"><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>${shareMeta(sharePreview)}<link rel="stylesheet" href="${siteStylesheet}"><body class="${home?'home ':''}${member?'member-site has-mobile-nav ':''}page-${slug}${banded?' page-band':''}"><header class="bar"><div class="mast"><a class="wordmark" href="/" aria-label="IIMA Class of 2006, home"><img src="/campus/logo.png" alt=""><span class="wm-iima">IIMA</span><span class="wm-class">Class of 2006</span></a>${nav}</div></header><main>${home?'':'<h1>'+e(title)+'</h1>'}${body}</main>${footer}${member?mobileNavigation(current,features):''}${member?'<script data-member="'+member.id+'" src="/social.js?v=30" defer></script>':''}</body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 }
 export function whatsappRequirements(details, photos={}) {
   return [['dorm','Dorm number'],['nickname','Dorm name'],['city','Current city'],['life','Life, Lately'],['family','Family']]
@@ -636,19 +640,19 @@ export const page={
   compose(key,selected=[],next=''){
     const chip = ({value,label}) => `<span class="topic-chip">${field('about',value)}<span>${value.startsWith('person:')?'@':'#'}${e(label)}</span><button type="button" data-remove-topic aria-label="Remove ${e(label)}">×</button></span>`;
     return form('/compose',field('id',key)+(next?field('next',next):'')+area('body','What do you remember?','','maxlength="4000" placeholder="Share a story or add a caption…"')+
-      `<label class="memory-file-picker">Add photos<input type="file" name="images" accept="image/jpeg,image/png" multiple></label>
-      <label class="memory-file-picker" data-video-picker>Add a video<input type="file" data-video-input accept="video/mp4,video/quicktime,.mp4,.mov,.m4v"></label>
-      <p data-video-chosen hidden></p>
+      `<label class="memory-file-picker"><span>Choose photos and videos</span><input type="file" name="images" accept="image/jpeg,image/png${videoTypes}" multiple></label>
+      <p class="media-problems" data-media-problems role="alert" hidden></p>
+      <ul class="video-queue" data-video-queue aria-label="Chosen videos" hidden></ul>
       <div data-album-title hidden>${input('title','Album title','','maxlength="120"')}</div>
       <p data-cover-hint hidden>Tap a thumbnail to choose the album cover.</p>
-      <p>Up to 300 photos and one video (MP4 or MOV, up to 1 GB). JPEG and PNG originals are kept at full quality; other photo formats, such as HEIC, are converted to PNG.</p><button type="button" data-remove-selected>Remove selected photos</button><ol class="photo-queue" data-photo-queue></ol><progress data-upload-progress hidden max="1" value="0" aria-label="Photo upload progress"></progress>
+      <p>Up to 300 photos${videoLimits}. JPEG and PNG originals are kept at full quality; other photo formats, such as HEIC, are converted to PNG.</p><button type="button" data-remove-selected>Remove selected photos</button><ol class="photo-queue" data-photo-queue></ol><progress data-upload-progress hidden max="1" value="0" aria-label="Photo upload progress"></progress>
       <div class="memory-targets"><label>Add tags<input type="search" data-target-search placeholder="@classmate or #place or event" autocomplete="off"></label>
         <div data-target-results></div><div data-topic-chips>${selected.map(chip).join('')}</div>
       </div>
       <p data-compose-status role="status"></p>`,'Publish memory','enctype="multipart/form-data" data-compose');},
   albumEditor(item,photos,album,revision){
     const initial=JSON.stringify({photos:photos.map(p=>({id:p.id,name:p.caption||'Album photo',uploaded:true,existing:true})),cover:album?.cover||photos[0]?.id}).replaceAll('<','\u003c');
-    return page.compose(item.id).replace('action="/compose"','action="/posts/'+e(item.id)+'/album"').replace('data-compose','data-compose data-album-edit').replace('Publish memory','Save album').replace('class="memory-targets"','class="memory-targets" hidden').replace('class="memory-file-picker" data-video-picker','class="memory-file-picker" data-video-picker hidden').replace(' and one video (MP4 or MOV, up to 1 GB)','').replace('</form>',field('revision',revision)+'<script type="application/json" data-album-initial>'+initial+'</script></form>')
+    return page.compose(item.id).replace('action="/compose"','action="/posts/'+e(item.id)+'/album"').replace('data-compose','data-compose data-album-edit').replace('Publish memory','Save album').replace('class="memory-targets"','class="memory-targets" hidden').replace('Choose photos and videos','Add photos').replace(videoTypes,'').replace(videoLimits,'').replace('</form>',field('revision',revision)+'<script type="application/json" data-album-initial>'+initial+'</script></form>')
       .replace('name="body"','name="body" data-initial="'+e(item.body)+'"').replace('name="title" value=""','name="title" value="'+e(album?.title||'Photo album')+'"');
   },
   post(item,comments,tags,photos,me,commentPosted=false){
@@ -667,9 +671,9 @@ export const page={
       <div data-memory-tags>${memoryTags(photo)}</div>${notMe(photo,me)}${tagControls('this photo')}</section>
       <dialog class="memory-dialog album-viewer memory-single-viewer" aria-label="Memory photo">${icon('close','Close','data-close')}<img alt="" sizes="100vw"><div hidden><button type="button" data-album-prev hidden>Previous</button><span role="status"></span><button type="button" data-album-next hidden>Next</button></div><p><a data-album-original target="_blank" rel="noopener">Open full-size original</a></p></dialog>`).join('');
     return `<article class="memory-detail" data-post="${e(item.id)}">${memoryAuthor(item)}${caption?`<p class="story">${e(caption)}</p>`:''}
-      ${item.video_label?`<section data-post="${e(item.id)}" data-photo-scope="${e(videoMedia(item))}" id="photo-${e(videoMedia(item).replaceAll('/','-'))}" class="album-photo-panel memory-single-panel">
-      ${memoryVideo(item,'metadata')}
-      <div data-memory-tags>${memoryTags({linked_tags:item.video_tags})}</div>${notMe({media:videoMedia(item),source:url,linked_tags:item.video_tags},me)}${tagControls('this video')}</section>`:''}
+      ${videosOf(item).map((video,i,all)=>{const shown={media:'video/'+video.id,source:url,linked_tags:JSON.stringify(video.tags)};return `<section data-post="${e(item.id)}" data-photo-scope="${e(shown.media)}" id="photo-video-${e(video.id)}" class="album-photo-panel memory-single-panel">
+      ${memoryVideo(video,'metadata')}${all.length>1?`<p class="video-count">Video ${i+1} of ${all.length}</p>`:''}
+      <div data-memory-tags>${memoryTags(shown)}</div>${notMe(shown,me)}${tagControls('this video')}</section>`;}).join('')}
       ${isAlbum?`<p>${photos.length} photos</p>`:gallery}
       <div data-memory-tags>${memoryTags(item)}</div>${tagControls(isAlbum?'the album':'this memory')}
       ${action(url,'like',item.liked?'Unlike':'Like',{liked:item.liked?0:1})} ${badge(item.likes+' likes')}</article>${isAlbum?gallery:''}`+

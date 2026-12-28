@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { fixture } from './fixture.mjs';
 import { jpegOrientation, pngOrientation, cleanPhoto } from '../image-orientation.mjs';
-import { VIDEO_PART } from '../memory-video.mjs';
+import { VIDEO_PART, memoryVideos } from '../memory-video.mjs';
 import { videoScript } from '../video-client.mjs';
 import { fillDigests, photoDigest } from '../duplicates.mjs';
 import { socialScript } from '../social.mjs';
@@ -242,8 +242,8 @@ test('the batch works out hashes for videos and yearbook photos that have none',
   s.sqlite.exec('DELETE FROM media_digests');
   s.sqlite.exec("INSERT INTO posts(id,author,body,created,origin) VALUES('y',2,'Then',1,'self-2')");
   s.objects.set('legacy.jpg', withDetails(5));
-  assert.equal(await fillDigests(s.env), 2);
-  assert.equal(await fillDigests(s.env), 0);
+  assert.equal(await fillDigests(s.env, await memoryVideos(s.env.DB)), 2);
+  assert.equal(await fillDigests(s.env, await memoryVideos(s.env.DB)), 0);
   const posts = s.count('posts');
   await s.publish({videoId: await s.stageVideo(bytes)});
   await s.share(jpeg(5));
@@ -256,7 +256,7 @@ test('before migration 0046 photos are still checked and videos publish as befor
   assert.equal(s.count('uploads'), 1);
   for (let i = 0; i < 2; i++) assert.equal((await s.publish({videoId: await s.stageVideo(bytes)})).status, 200);
   assert.equal(s.count('memory_videos'), 2);
-  assert.equal(await fillDigests(s.env), 0);
+  assert.equal(await fillDigests(s.env, await memoryVideos(s.env.DB)), 0);
 });
 
 test('the page never mentions a dropped photo, also after a lost answer', () => {
