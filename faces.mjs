@@ -4,6 +4,7 @@
 import { refreshGalaxy } from './galaxy.mjs';
 import { cleanPhoto } from './image-orientation.mjs';
 import { detect as detectOrientation } from './orientation-admin.mjs';
+import { videoSchema } from './memory-video.mjs';
 
 export const FACE_BAR = 0.35;
 export const FACE_MODEL = 'buffalo_l/w600k_r50';
@@ -183,19 +184,21 @@ export class FaceContainer {
 // Two containers share the work (max_instances = 2): the key (a media id or member) picks one.
 const shard = key => { let sum = 0; for (const ch of String(key)) sum += ch.charCodeAt(0); return 'matcher-' + (sum % 2); };
 
-export async function analyseImage(env, bytes, mode, key = '') {
-  const path = '/faces?mode=' + mode;
+async function askService(env, path, bytes, key) {
   const init = {method: 'POST', body: bytes, headers: {'Content-Type': 'application/octet-stream'}};
   const response = env.FACE_SERVICE_URL
     ? await fetch(env.FACE_SERVICE_URL.replace(/\/$/, '') + path, init)
     : await env.FACES.get(env.FACES.idFromName(shard(key))).fetch('https://faces' + path, init);
   if (response.status !== 200) throw Object.assign(new Error('face service ' + response.status), {status: response.status});
-  const result = await response.json();
-  return {...result, faces: result.faces.map(face => {
-    const faceBytes = fromBase64(face.embedding);
-    return {box: face.box, score: face.score, size: face.size, bytes: faceBytes, vector: toVector(faceBytes)};
-  })};
+  return response.json();
 }
+
+const readFaces = result => ({...result, faces: result.faces.map(face => {
+  const faceBytes = fromBase64(face.embedding);
+  return {box: face.box, score: face.score, size: face.size, bytes: faceBytes, vector: toVector(faceBytes)};
+})});
+
+export const analyseImage = async (env, bytes, mode, key = '') => readFaces(await askService(env, '/faces?mode=' + mode, bytes, key));
 
 // ---------- photo jobs ----------
 
@@ -387,18 +390,75 @@ export async function scanPhoto(env, post, media, notify = 'later') {
   const upright = media.startsWith('post/') ? await turnUpright(env, key, original, media, next =>
     q(db, 'UPDATE uploads SET object_key=? WHERE id=? AND object_key=?', next, media.slice(5), key).run()) : null;
   const result = await analyseImage(env, await photoBytes(env, upright?.bytes ?? original), 'photo', media);
-  const stamp = Date.now();
+  return recordScan(env, post, media, result, notify);
+}
+
+// ---------- videos ----------
+
+// When to look at a video, in seconds: every 5 seconds if it is shorter than a minute, otherwise 10 times spread evenly
+// over it. Each moment is the middle of its stretch, because the first and last frames are often black or a blur.
+export function frameTimes(duration) {
+  if (duration >= 60) return Array.from({length: 10}, (_, i) => (i + 0.5) * duration / 10);
+  const times = [];
+  for (let at = 2.5; at < duration; at += 5) times.push(at);
+  return times.length ? times : [duration / 2];
+}
+
+const VIDEO_PIECE = 8 * 1024 * 1024;   // a video goes to the face service in pieces, so it never has to fit in memory
+
+// Find the faces in a video's frames and store them all under the one media id. Matching then works as for a photo:
+// each member is tagged once, by the frame that shows them best.
+export async function scanVideo(env, post, media, notify = 'later') {
+  const db = env.DB;
+  if (faceMode(env) === 'off') return {faces: 0, tagged: []};
+  const video = await first(db, `SELECT v.object_key,v.byte_length FROM memory_videos v JOIN posts p ON p.id=v.post WHERE p.id=? AND ${POST_VISIBLE}`, post);
+  if (!video) return {faces: 0, tagged: []};
+  const id = 'id=' + encodeURIComponent(post);
+  for (let offset = 0; offset < video.byte_length; offset += VIDEO_PIECE) {
+    const piece = await env.MEDIA.get(video.object_key, {range: {offset, length: Math.min(VIDEO_PIECE, video.byte_length - offset)}});
+    if (!piece) return {faces: 0, tagged: []};
+    await askService(env, `/video?${id}&offset=${offset}`, await new Response(piece.body).arrayBuffer(), media);
+  }
+  const {duration} = await askService(env, '/video/info?' + id, undefined, media);
+  const found = {model: FACE_MODEL, width: null, height: null, faces: []};
+  let still = null;
+  for (const at of frameTimes(duration)) {
+    const {image, ...frame} = readFaces(await askService(env, `/video/frame?${id}&time=${at.toFixed(2)}`, undefined, media));
+    if (!image) continue;
+    found.model = frame.model; found.width ??= frame.width; found.height ??= frame.height;
+    found.faces.push(...frame.faces);
+    if (!still || frame.faces.length > still.faces) still = {faces: frame.faces.length, image};
+  }
+  await askService(env, '/video/done?' + id, undefined, media).catch(() => {});   // the service also clears old files itself
+  // The frame with the most people in it is shown before the video plays.
+  if (still && await videoSchema(db)) {
+    const key = 'video-stills/' + crypto.randomUUID() + '.jpg';
+    await env.MEDIA.put(key, fromBase64(still.image), {httpMetadata: {contentType: 'image/jpeg'}});
+    await q(db, 'INSERT INTO memory_video_posters VALUES(?,?) ON CONFLICT(post) DO UPDATE SET object_key=excluded.object_key', post, key).run();
+  }
+  return recordScan(env, post, media, found, notify);
+}
+
+const FACE_ROWS = 15;   // faces per INSERT: 4 parameters each plus 3 shared, inside D1's 100
+
+// Store the faces found in a photo or video and tag the people they match.
+async function recordScan(env, post, media, result, notify) {
+  const db = env.DB, stamp = Date.now(), inserts = [];
+  for (let i = 0; i < result.faces.length; i += FACE_ROWS) {
+    const some = result.faces.slice(i, i + FACE_ROWS);
+    inserts.push(q(db, `INSERT INTO faces(media,post,model,box,score,size,embedding) VALUES ${some.map((_, k) => `(?1,?2,?3,?${4 + k * 4},?${5 + k * 4},?${6 + k * 4},?${7 + k * 4})`).join(',')}`,
+      media, post, result.model, ...some.flatMap(f => [JSON.stringify(f.box), f.score, f.size, f.bytes])));
+  }
   await db.batch([
     q(db, 'DELETE FROM faces WHERE media=?', media),
-    ...result.faces.map(f => q(db, 'INSERT INTO faces(media,post,box,score,size,embedding,model) VALUES(?,?,?,?,?,?,?)',
-      media, post, JSON.stringify(f.box), f.score, f.size, f.bytes, result.model)),
+    ...inserts,
     q(db, `INSERT INTO face_scans(media,post,status,faces,width,height,model,scanned) VALUES(?,?,'done',?,?,?,?,?)
       ON CONFLICT(media) DO UPDATE SET status='done',faces=excluded.faces,width=excluded.width,height=excluded.height,
       model=excluded.model,scanned=excluded.scanned`, media, post, result.faces.length, result.width ?? null, result.height ?? null, result.model, stamp),
   ]);
   const ids = (await rows(db, 'SELECT id FROM active_faces WHERE media=? ORDER BY id', media)).map(r => r.id);
   // A photo with one face and one person tagged by hand can be that person's reference (the next batch rebuilds it).
-  if (result.faces.length === 1 && await wide2006(env)) {
+  if (result.faces.length === 1 && !media.startsWith('video/') && await wide2006(env)) {
     const tagged = await rows(db, `SELECT CAST(target AS INTEGER) AS member,origin FROM active_photo_tags WHERE media=? AND kind='person'`, media);
     if (tagged.length === 1 && tagged[0].origin === 'manual') await markRefs(env, tagged[0].member);
   }
@@ -430,7 +490,7 @@ export async function handleQueue(batch, env) {
     try {
       // Notifications wait for the run's finish job: one summary per person per run. Runs start every 15 minutes, so
       // a photo or a person can be queued again before the first job ran; the second job then does nothing.
-      if (job.type === 'media') { if (!await scanned(env.DB, job.media)) await scanPhoto(env, job.post, job.media); }
+      if (job.type === 'media') { if (!await scanned(env.DB, job.media)) await (job.media.startsWith('video/') ? scanVideo : scanPhoto)(env, job.post, job.media); }
       else if (job.type === 'ref' && faceMode(env) !== 'off') { if (!await rebuiltSince(env.DB, job.member, msg.timestamp)) await refreshRefs(env, job.member); }
       else if (job.type === 'finish') await finishRun(env);
       msg.ack();
@@ -523,7 +583,7 @@ async function storedRefs(db, member) {
   const found = [];
   const tagged = await first(db, `SELECT f.media AS object_key,f.embedding FROM active_photo_tags t
     JOIN active_faces f ON f.media=t.media JOIN posts p ON p.id=t.post
-    WHERE t.kind='person' AND t.origin='manual' AND t.target=? AND f.size>=? AND ${POST_VISIBLE}
+    WHERE t.kind='person' AND t.origin='manual' AND t.media NOT LIKE 'video/%' AND t.target=? AND f.size>=? AND ${POST_VISIBLE}
       AND (SELECT count(*) FROM active_photo_tags o WHERE o.media=t.media AND o.kind='person')=1
       AND (SELECT count(*) FROM active_faces o WHERE o.media=t.media)=1
     ORDER BY f.size DESC,f.media LIMIT 1`, String(member), TAGGED_MIN_SIZE);
@@ -727,11 +787,13 @@ export async function faceRoute({req, env, me, path, post}) {
 
 // ---------- the 15-minute batch and the admin page ----------
 
-// Every photo shown in a visible memory, with the media id the site uses for it.
+// Every photo and video shown in a visible memory, with the media id the site uses for it.
 const SHOWN_PHOTOS = `SELECT 'post/'||a.id AS media,p.id AS post FROM active_uploads a JOIN posts p ON p.id=a.post WHERE ${POST_VISIBLE}
     UNION ALL
     SELECT 'legacy/'||p.id||'/'||ROW_NUMBER() OVER(PARTITION BY p.id ORDER BY ph.object_key) AS media,p.id AS post
-      FROM posts p JOIN photos ph ON ph.submission=p.origin WHERE ${POST_VISIBLE}`;
+      FROM posts p JOIN photos ph ON ph.submission=p.origin WHERE ${POST_VISIBLE}
+    UNION ALL
+    SELECT 'video/'||v.post,p.id FROM memory_videos v JOIN posts p ON p.id=v.post WHERE ${POST_VISIBLE}`;
 // Never scanned, or failed more than a day ago and fewer than three times (?1 = a day ago).
 const UNSCANNED = `SELECT media,post FROM (${SHOWN_PHOTOS}) shown
   WHERE NOT EXISTS(SELECT 1 FROM face_scans s WHERE s.media=shown.media

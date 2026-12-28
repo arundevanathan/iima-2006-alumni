@@ -248,6 +248,27 @@ responsibility for that question. The models are downloaded when the image is bu
 photos are only scanned locally if you copy the two queue blocks from `wrangler.toml` into it. Tests:
 `cd face-service && python3 -m unittest` (add `FACE_MODELS=…` to include the model check).
 
+## Videos
+
+A memory can hold one video (MP4 or MOV, up to 1 GB) beside its text and photos; several videos are several memories.
+The composer sends it in 5 MB parts to `/compose/video` (an R2 multipart upload), so a dropped connection only repeats a
+part and pressing Publish again carries on. The page must stay open: a video is not kept in the saved draft. Before
+sending, the browser blanks the place and camera details phones write into the file, as photos already lose theirs. The
+video is stored and played as uploaded, never converted, so an HEVC ("high efficiency") file has no picture in browsers
+that cannot decode it. Uploads never published are deleted after a week by the 15-minute batch.
+
+**Tagging.** The face batch treats a video as one more item, `video/<memory id>`. `scanVideo` in `faces.mjs` copies it to
+the container in 8 MB pieces and asks for single frames: every 5 seconds if it is shorter than a minute, otherwise 10
+spread evenly over it (`frameTimes`; each is the middle of its stretch). The faces from all frames are stored under the
+video and matched by the same rules as a photo, so each member is tagged once. Tags can be added, removed or refused with
+Not me on the memory page, and count in "Photos of you" and "Who did I hang with?". A video is never used as a reference
+face. The frame with the most faces becomes the still shown before it plays, `/media/video/<memory id>?w=…`; until the
+batch has run, a play sign is shown there. Videos already on the site are scanned by the first batch after the deploy.
+
+**Going live.** Run the migration first; it only adds tables:
+`npx wrangler d1 execute iima-2006-alumni --remote --file migrations/0045_video_uploads.sql`. Then merge, which also
+rebuilds the face container. Without the migration the site works, but choosing a video says it cannot be shared yet.
+
 ## 300-photo album preview
 
 `preview/album-300-editor` is a preview-only release. Use `wrangler.preview.toml` for the isolated `iima-album-preview` Worker, D1 database and R2 bucket. The production config, main branch, database and media are unchanged. This public QA sandbox contains synthetic classmates only; `PREVIEW_DEMO=1` lets visitors try either test account through `/preview-demo`. Never enable that flag on an environment holding real member data. Sign-in email and scheduled face processing are disabled in this sandbox.

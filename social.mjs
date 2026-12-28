@@ -1,5 +1,8 @@
+import {videoScript} from './video-client.mjs';
+
 export const socialScript = String.raw`
 (function socialInteractions(){
+  ${videoScript}
   // One request helper for the site's JavaScript: a deadline, a JSON check (an expired session returns
   // the sign-in page instead) and a readable message. Nothing is retried automatically: an aborted
   // request does not prove a write failed, so mutations leave the retry to the person.
@@ -254,6 +257,15 @@ export const socialScript = String.raw`
     return d.saves;
   };
 
+  // The chosen video stays in this tab only: it can be far larger than a browser lets a page store.
+  const drawVideo=form=>{
+    const draft=drafts.get(form),box=form.querySelector('[data-video-chosen]');
+    box.hidden=!draft.video;box.replaceChildren();
+    if(!draft.video)return;
+    const remove=document.createElement('button');remove.type='button';remove.textContent='Remove video';
+    remove.onclick=()=>{if(form.dataset.saving)return;draft.video=null;drawVideo(form);};
+    box.append('Video: '+draft.video.file.name+' ('+Math.max(1,Math.round(draft.video.file.size/1048576))+' MB) ',remove);
+  };
   const redrawPhotos=form=>{
     const draft=drafts.get(form);
     const {photos}=draft;
@@ -670,6 +682,16 @@ export const socialScript = String.raw`
     }
   });
   document.addEventListener('change',event=>{
+    if(event.target.matches('[data-compose] [data-video-input]')){
+      const picker=event.target,file=picker.files[0],status=picker.form.querySelector('[data-compose-status]');
+      picker.value='';
+      if(!file)return;
+      if(file.size>1024*1024*1024){status.textContent='Each video must be 1 GB or smaller.';return;}
+      status.textContent='';
+      drafts.get(picker.form).video={id:crypto.randomUUID(),file};
+      drawVideo(picker.form);
+      return;
+    }
     if(event.target.matches('[data-compose] input[type=file]')){
       const picker=event.target, draft=drafts.get(picker.form);
       const status=picker.form.querySelector('[data-compose-status]');
@@ -736,7 +758,7 @@ export const socialScript = String.raw`
         await persistDraft(form).catch(()=>{});
         const progress=form.querySelector('[data-upload-progress]');progress.hidden=false;progress.max=draft.photos.length||1;progress.value=draft.photos.filter(p=>p.uploaded).length;
         data.delete('images');
-        if(!draft.photos.length&&!String(data.get('body')).trim())throw new Error('Add a photo or write a memory.');
+        if(!draft.photos.length&&!draft.video&&!String(data.get('body')).trim())throw new Error('Add a photo or video, or write a memory.');
         const picker=form.elements.images;
         picker.disabled=true;
         form.querySelectorAll('input,textarea,button:not([type=submit])').forEach(control=>{control.disabled=true;});
@@ -770,6 +792,16 @@ export const socialScript = String.raw`
         const publishing=draft.photos.filter(p=>p.uploaded);
         for(const photo of publishing)data.append('photoId',photo.id);
         if(publishing.length)data.set('cover',publishing.some(p=>p.id===draft.cover)?draft.cover:publishing[0].id);
+        if(draft.video){
+          const stay=event=>event.preventDefault();
+          // A phone that goes to sleep stops the upload, so keep the screen on where the browser allows it.
+          const awake=await navigator.wakeLock?.request('screen').catch(()=>null);
+          addEventListener('beforeunload',stay);
+          progress.max=1;progress.value=0;status.textContent='Preparing video…';
+          try{await sendVideo(draft.video,request,share=>{progress.value=share;status.textContent='Uploading video… '+Math.floor(share*100)+'%. Keep this page open.';});}
+          finally{removeEventListener('beforeunload',stay);awake?.release().catch(()=>{});}
+          data.set('videoId',draft.video.id);
+        }
         status.textContent=form.hasAttribute('data-album-edit')?'Saving album…':'Publishing memory…';
         // The memory id is fixed per draft, so a retry after an unconfirmed publish never duplicates it.
         const result=await request(form.action,{method:'POST',body:data,timeout:30000});
@@ -780,7 +812,7 @@ export const socialScript = String.raw`
         if(!feed.querySelector('[data-post]'))feed.replaceChildren();
         addBatch(result.html,true);
         draft.photos.forEach(photo=>URL.revokeObjectURL(photo.url));
-        draft.photos.length=0;draft.cover=null;
+        draft.photos.length=0;draft.cover=null;draft.video=null;drawVideo(form);
         form.reset();
         form.querySelector('[data-topic-chips]').innerHTML=draft.initialTags;
         form.querySelector('[data-target-results]').replaceChildren();
