@@ -30,6 +30,9 @@ test('home rolls the T-Nite placings and only the POTY winners a host has reveal
   assert.equal(list.match(/<li>/g).length,5);
   assert.match(html,/<ul aria-hidden="true" data-winners-copy hidden>[\s\S]*tabindex="-1"/);
   assert.ok(html.indexOf('class="winners"')<html.indexOf('class="giving-teaser"'));
+  const hero=html.match(/<section class="campus-hero">[\s\S]*?<\/section>/)[0];
+  assert.match(hero,/<div class="hero-actions"><a[^>]+data-compose-open>Share a memory<\/a><a[^>]+href="\/people\/2">Edit profile<\/a><\/div>/);
+  assert.doesNotMatch(hero,/View agenda|Twenty years since/);
   assert.doesNotMatch(html,/class="spotlight-feature"|class="py-banner"|Enter T-NITE Wars/);
 });
 

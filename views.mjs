@@ -374,8 +374,7 @@ export const page={
       <div class="hero-art">${reunionArt}${countdown()?`<a class="seal-link" href="/reunion">${countdown()}</a>`:''}</div>
       <div><p class="class-label">26–28 December 2026 · Taj Amer, Jaipur</p>
       <h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1>
-      <p class="hero-lede">Twenty years since LKP. Find your batchmates, trade the old stories, and see you in Jaipur.</p>
-      <div class="hero-actions"><a class="cta cta-primary" href="/reunion#reunion-agenda">View agenda</a><a class="cta cta-quiet" href="/compose" data-compose-open>Share a memory</a><a class="cta cta-link" href="/people/${me}">Edit profile</a></div>
+      <div class="hero-actions"><a class="cta cta-primary" href="/compose" data-compose-open>Share a memory</a><a class="cta cta-quiet" href="/people/${me}">Edit profile</a></div>
       </div></section>
       ${winners}
       ${fundraising}
