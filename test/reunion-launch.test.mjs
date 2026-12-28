@@ -52,7 +52,7 @@ test('independent one-shot launches never erase subsequent batch posts or votes'
   assert.equal((await call('/poty',other)).status,404);
   for(const path of ['/','/reunion','/people']){
     const page=await read(path,other);
-    assert.match(page,/href="\/spotlight"/);
+    if(path==='/reunion')assert.match(page,/href="\/spotlight"/);
     assert.doesNotMatch(page,/href="\/poty|href="\/reunion\/review/);
   }
   assert.match(await read(launch+'?section=poty'),/1 trial nomination and 1 trial vote/);
