@@ -39,3 +39,14 @@ test('cleanPhoto turns a photo clockwise by changing only its orientation tag',(
  assert.deepEqual(cleanPhoto(png(1),90),{bytes:png(6),type:'image/png'});
  assert.deepEqual(cleanPhoto(png(6),270).bytes,png(1));
 });
+test('a JPEG with extra data after the picture is accepted, and the extra data is dropped',()=>{
+ // Samsung and Google phones add a motion clip or notes after the end of the picture; other phones pad with zeros.
+ const picture=[255,216,255,219,0,3,1,255,218,0,2,11,255,0,22,255,208,33,255,196,0,4,255,217,255,218,0,2,44,255,255,217];
+ const kept=Uint8Array.from(picture);
+ for(const extra of [[],[0,0,0],[...Buffer.from('SEFT')],[255,216,...jpegOrientation(6),255,218,0,2,9,255,217]])
+  assert.deepEqual(cleanPhoto(Uint8Array.from([...picture,...extra])),{bytes:kept,type:'image/jpeg'});
+ assert.equal(cleanPhoto(kept.subarray(0,-2)),null,'a photo that was cut short is still refused');
+});
+test('padding between JPEG segments is allowed',()=>{
+ assert.deepEqual(cleanPhoto(Uint8Array.of(255,216,255,255,255,219,0,3,1,255,218,0,2,11,255,217)).bytes,Uint8Array.of(255,216,255,219,0,3,1,255,218,0,2,11,255,217));
+});
