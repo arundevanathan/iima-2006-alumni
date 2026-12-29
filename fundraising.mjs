@@ -30,8 +30,9 @@ function meter(c,{total=0,donors=0}={}){
   const fraction=Math.min(100,Math.floor(total*100/c.target));
   return `<a class="giving-meter" href="#${c.id}"><span class="giving-meter-name">${c.name}</span><span class="giving-amount${total>=10_000_000?' giving-amount-large':''}"><strong>${rupees(total)}</strong> <small>pledged</small></span><small class="giving-target">${targetLabel(c.id)} target</small><progress aria-label="${c.name} pledge progress" value="${fraction}" max="100"></progress><span class="giving-meter-caption">${fraction}% of goal pledged</span><span class="giving-donors">${donors} ${donors===1?'donor':'donors'}</span></a>`;
 }
+const paymentLabel=c=>`Complete payment for ${c.payee}`;
 function payButton(c){
-  return `<a class="cta giving-pay" href="${paymentPath(c)}" target="_blank" rel="noopener noreferrer" aria-label="Pay ${c.payee} (opens in a new tab)">Pay ${c.payee} <span aria-hidden="true">↗</span></a>`;
+  return `<a class="cta giving-pay" href="${paymentPath(c)}" target="_blank" rel="noopener noreferrer" aria-label="${paymentLabel(c)} (opens in a new tab)">${paymentLabel(c)} <span aria-hidden="true">↗</span></a>`;
 }
 function savedPledges(own){
   const saved=causes.filter(c=>own[c.id]);
@@ -73,14 +74,14 @@ export function fundraisingPage({totals,own,admin,notice,noticeCause,adminRows=[
     ${i===1?'<p class="giving-image-credit">Photo: Sharanya Earth Foundation</p>':''}
     <div class="giving-cause-grid"><div class="giving-story"><p class="giving-label">${c.name}</p><h2 id="giving-${c.id}">${c.title}</h2><p>${c.description}</p>
     ${i===0?`<p class="giving-aside"><strong>Our 20-year reunion gift.</strong> We’re aiming to raise ₹1 crore for IIMA. Record your pledge here, then donate through the PGP 2006 campaign on the Endowment Fund website.</p>
-    <p><a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://endowment.iima.ac.in/role-of-endowment/">About the Endowment Fund</a> · <a class="giving-source" target="_blank" rel="noopener noreferrer" href="${paymentPath(c)}">Pay IIMA through the PGP 2006 campaign ↗</a></p>`:
+    <p><a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://endowment.iima.ac.in/role-of-endowment/">About the Endowment Fund</a> · <a class="giving-source" target="_blank" rel="noopener noreferrer" href="${paymentPath(c)}">${paymentLabel(c)} ↗</a></p>`:
     `<p>The sanctuary gives injured, disabled and elderly animals a place to recover or receive long-term care. Sharanya also works to restore native biodiversity and maintain a seed bank.</p>
     <p class="giving-aside"><strong>What our pledge would support:</strong> a proposed animal prosthetics lab to help animals that have lost limbs regain mobility. The committee estimates ₹20–25 lakh for setup and the first several months of operation.</p>
     <figure class="giving-story-photo">
       <img src="/fundraising/photos/jimmy-joy-v1.webp" loading="lazy" alt="Jimmy Joy moving along a path in a wheeled mobility cart">
       <figcaption><strong>Meet Jimmy Joy.</strong> When his hind legs could no longer support him, the team made him a small cart so he could run again. <a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://sharanyaearth.org/jimmy-joy/">Read his story</a>. <small>Photo: Sharanya Earth Foundation</small></figcaption>
     </figure>
-    <a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://sharanyaearth.org/about/">Explore Sharanya’s work</a> · <a class="giving-source" target="_blank" rel="noopener noreferrer" href="${paymentPath(c)}">Pay Sharanya Earth Foundation ↗</a>`}
+    <a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://sharanyaearth.org/about/">Explore Sharanya’s work</a> · <a class="giving-source" target="_blank" rel="noopener noreferrer" href="${paymentPath(c)}">${paymentLabel(c)} ↗</a>`}
     </div>${pledgeForm(c,own[c.id],pledgeNotice(c))}</div></section>`).join('')}
     ${admin?fundraisingAdminPanel(adminRows)+followUpLink:''}</div>`;
 }
@@ -230,8 +231,8 @@ export const fundraisingCSS=`
 .giving-saved strong{white-space:nowrap}
 .giving-saved p,.giving-payment small{font-size:.88rem;color:var(--muted);line-height:1.4;margin:0}
 .giving-payment{display:grid;gap:.4rem;margin:.75rem 0 1rem}
-.giving-page .giving-pay{display:inline-flex;align-items:center;justify-content:center;gap:.4em;min-height:46px;box-sizing:border-box;padding:.6rem 1rem;border-radius:8px;font-weight:700;text-decoration:none;background:var(--brick);color:var(--on-brick)}
-.giving-saved .giving-pay{min-width:min(10rem,100%)}
+.giving-page .giving-pay{display:inline-flex;align-items:center;justify-content:center;gap:.4em;min-height:46px;box-sizing:border-box;max-width:100%;white-space:normal;text-align:center;padding:.6rem 1rem;border-radius:8px;font-weight:700;text-decoration:none;background:var(--brick);color:var(--on-brick)}
+.giving-saved .giving-pay{min-width:min(19rem,100%)}
 .giving-page .giving-pay:hover{background:var(--brick-deep);color:var(--on-brick)}
 .giving-page .giving-pay:focus-visible{outline:2px solid var(--brick);outline-offset:3px}
 .giving-pledge:has(.giving-payment) .giving-pledge-actions button{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
