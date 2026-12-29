@@ -218,7 +218,7 @@ test('preview reuses a live admin session without sending a sign-in email',async
  assert.equal(sqlite.prepare("SELECT count(*) n FROM site_events WHERE event='email_accepted'").get().n,0);
 });
 
-test('fresh profiles require all seven items, record first completion and preserve ordering',async()=>{
+test('profile completion needs all seven items and keeps its first date',async()=>{
  const {call,session,sqlite}=fixture();
  const ck=await session(2,'bbbb');
  sqlite.exec(`
@@ -227,34 +227,21 @@ test('fresh profiles require all seven items, record first completion and preser
    INSERT INTO profile_fields VALUES(2,'city','Bangalore'),(2,'life','A new chapter'),(2,'thenPhotoObject','then.jpg');
    UPDATE profile_completion SET completed_at=NULL,basis='baseline' WHERE member=1;
  `);
- let html=await body(await call('/',ck));
- let section=html.match(/<section class="home-classmates home-fresh"[\s\S]*?<\/section>/)[0];
- assert.match(section,/Test Admin/);assert.doesNotMatch(section,/Test Classmate|Completed today/);
- assert.ok(html.indexOf('id="fresh-profiles-title"')<html.indexOf('class="meet-banner"'));
  assert.equal((await call('/profile',ck,{field:'city',value:'Pune'})).status,303);
  assert.equal(sqlite.prepare("SELECT count(*) n FROM profile_completion WHERE member=2").get().n,0);
  sqlite.exec("INSERT INTO profile_fields VALUES(2,'nowPhotoObject','now.jpg')");
  assert.equal((await call('/profile',ck,{field:'family',value:'Family'})).status,303);
  const first=sqlite.prepare("SELECT completed_at FROM profile_completion WHERE member=2").get().completed_at;
- html=await body(await call('/',ck));
- section=html.match(/<section class="home-classmates home-fresh"[\s\S]*?<\/section>/)[0];
- assert.ok(section.indexOf('Test Classmate')<section.indexOf('Test Admin'));
- assert.match(section,/Pune/);assert.match(section,/Completed today/);
  const adminCookie=await session(1,'aaaa');
  await call('/profile',adminCookie,{field:'city',value:'Mumbai'});
  assert.equal(sqlite.prepare("SELECT completed_at FROM profile_completion WHERE member=1").get().completed_at,null);
  await call('/profile',ck,{field:'family',value:''});
- section=(await body(await call('/',ck))).match(/<section class="home-classmates home-fresh"[\s\S]*?<\/section>/)[0];
- assert.doesNotMatch(section,/Test Classmate/);
  await call('/profile',ck,{field:'family',value:'Family again'});
  assert.equal(sqlite.prepare("SELECT completed_at FROM profile_completion WHERE member=2").get().completed_at,first);
- sqlite.exec('UPDATE members SET suspended=1 WHERE id=1');
- section=(await body(await call('/',ck))).match(/<section class="home-classmates home-fresh"[\s\S]*?<\/section>/)[0];
- assert.doesNotMatch(section,/Test Admin/);
 });
 
 test('database tracking captures live writes before preview visits and preserves imported dates',async()=>{
- const {call,session,sqlite}=fixture();
+ const {sqlite}=fixture();
  sqlite.exec(`
   INSERT INTO yearbook_public VALUES(1,'{"city":"Mumbai","life":"An older entry","family":"Family"}','[]');
   INSERT INTO profile_fields VALUES(1,'thenPhotoObject','old-then.jpg'),(1,'nowPhotoObject','old-now.jpg');
@@ -272,14 +259,6 @@ test('database tracking captures live writes before preview visits and preserves
  assert.ok(first>0);
  sqlite.exec("INSERT OR REPLACE INTO profile_fields VALUES(2,'city','Bangalore')");
  assert.equal(sqlite.prepare('SELECT completed_at FROM profile_completion WHERE member=2').get().completed_at,first);
- const ck=await session(1,'aaaa');
- const html=await body(await call('/',ck));
- const section=html.match(/<section class="home-classmates home-fresh"[\s\S]*?<\/section>/)[0];
- assert.ok(section.indexOf('Test Classmate')<section.indexOf('Test Admin'));
- assert.match(section,/Completed today/);
- sqlite.exec("UPDATE profile_completion SET completed_at=NULL,observed_at=1,observed_order=1,basis='observed' WHERE member=2");
- const observed=(await body(await call('/',ck))).match(/<section class="home-classmates home-fresh"[\s\S]*?<\/section>/)[0];
- assert.match(observed,/Recently completed/);assert.doesNotMatch(observed,/Completed today/);
 });
 
 test('current interactions and feed',async()=>{
@@ -354,7 +333,7 @@ test('featured cards and comment controls',async()=>{
  const {call,session}=fixture();
  const ck=await session(1,'aaaa');
  const home=await body(await call('/',ck));
- assert.match(home,/Freshly completed profiles/);
+ assert.doesNotMatch(home,/Freshly completed profiles/);
  assert.doesNotMatch(home,/What are they up to\?/);
  assert.equal((home.match(/class="person-tile"/g)||[]).length,0);
  const profile=await body(await call('/people/2',ck));
@@ -372,7 +351,7 @@ test('featured cards and comment controls',async()=>{
  await call(path,ck,{action:'delete-comment',comment:result[0].id});
  assert.equal((await (await call(path+'?panel=comments',ck)).json()).length,0);
 });
-test('directory and reunion resolve and home features up to twelve completed profiles',async()=>{
+test('directory and reunion resolve and home does not list completed profiles',async()=>{
  const {call,session,sqlite}=fixture();
  const ck=await session(1,'aaaa');
  for(let id=3;id<=15;id++){
@@ -383,7 +362,7 @@ test('directory and reunion resolve and home features up to twelve completed pro
  }
  const home=await body(await call('/',ck));
  assert.match(home,/<a href="\/people">Classmates<\/a>/);
- assert.equal((home.match(/class="person-tile"/g)||[]).length,12);
+ assert.doesNotMatch(home,/class="person-tile"/);
  assert.match(await body(await call('/people',ck)),/Test Admin/);
  const search=await body(await call('/people?q=Test%20Admin',ck));
  assert.match(search,/Test Admin/);
@@ -649,24 +628,19 @@ test('logout invalidates the session and confirms sign-out even after a retry',a
 test('WIMWIans send catch-up requests visible only to the recipient',async()=>{
  const {call,session,sqlite}=fixture();
  const admin=await session(1,'aaaa'), classmate=await session(2,'bbbb');
- const banner=html=>html.match(/<section class="meet-banner"[\s\S]*?<\/section>/)?.[0]||'';
  const meetSection=html=>html.match(/<section class="profile-section profile-meet"[\s\S]*?<\/section>/)?.[0]||'';
- assert.match(banner(await body(await call('/',admin))),/Which WIMWIans are you looking to catch up with\?/);
  const added=await call('/meet',classmate,{action:'add',target:'1',next:'/people/1'});
  assert.equal(added.status,303);
  assert.equal(added.headers.get('location'),'/people/1');
  assert.equal((await call('/meet',classmate,{action:'add',target:'1'})).status,303);
  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM meet_wishes').get().n,1);
- const adminHome=banner(await body(await call('/',admin)));
- assert.match(adminHome,/<strong class="meet-number">1<\/strong> <span>WIMWIan is looking to catch up with you/);
- assert.doesNotMatch(adminHome,/Test Classmate/);
+ assert.doesNotMatch(await body(await call('/',admin)),/looking to catch up/);
  const adminOwn=meetSection(await body(await call('/people/1',admin)));
  assert.match(adminOwn,/WIMWIan is looking to catch up with you/);
  assert.doesNotMatch(adminOwn,/Test Classmate/);
  assert.match(adminOwn,/Names unlock when your profile is complete/);
  assert.match(await body(await call('/people/1',classmate)),/Request sent/);
  assert.match(meetSection(await body(await call('/people/2',classmate))),/href="\/people\/1"[\s\S]*Test Admin/);
- assert.match(banner(await body(await call('/',classmate))),/You’ve picked 1/);
  assert.equal((await call('/meet',classmate,{action:'add',target:'2'})).status,400);
  assert.equal((await call('/meet',classmate,{action:'add',target:'999'})).status,400);
  assert.equal((await call('/meet',classmate,{action:'wave',target:'1'})).status,400);
@@ -1108,17 +1082,6 @@ test('summary backfill is rerunnable and never labels older profiles as newly co
  assert.equal(sqlite.prepare('SELECT complete_public FROM profile_completion_state WHERE member=1').get().complete_public,1);
  assert.equal(sqlite.prepare('SELECT count(*) n FROM profile_completion_state').get().n,2);
  assert.equal(sqlite.prepare("SELECT count(*) n FROM sqlite_master WHERE type='trigger' AND name LIKE 'completion_%' AND name NOT LIKE 'completion_summary_%'").get().n,0);
-});
-
-test('Home fresh-profile query reads the summary, not the roster’s profile sources',async()=>{
- const {call,session,sqlite,env}=fixture();const ck=await session(2,'bbbb');
- const seen=[];const prepare=env.DB.prepare;env.DB.prepare=query=>{seen.push(query);return prepare(query);};
- await body(await call('/',ck));
- const fresh=seen.find(query=>query.includes('profile_completion_state'));
- assert.ok(fresh,'Home uses the completion summary');
- assert.ok(!seen.some(query=>query.includes('ranked_profile')),'Home does not rank every member’s fields');
- const plan=sqlite.prepare('EXPLAIN QUERY PLAN '+fresh).all(0).map(row=>row.detail).join('\n');
- assert.doesNotMatch(plan,/SCAN (profile_fields|yearbook_public|profile_seeds)\b/);
 });
 
 // ---- Performance work: action-specific routes and page chrome ----

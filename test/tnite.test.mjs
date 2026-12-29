@@ -101,8 +101,8 @@ test('organizer pilot advertises on their homepage only, finds eligible archive 
     const home=await call('/',cookie);
     assert.match(home.headers.get('cache-control'),/private.*no-store/);
     const homepage=await body(home);
-    assert.ok(homepage.indexOf('campus-hero')<homepage.indexOf('class="winners"'));
-    assert.ok(homepage.indexOf('class="winners"')<homepage.indexOf('home-classmates'));
+    assert.ok(homepage.indexOf('class="winners"')<homepage.indexOf('campus-hero'));
+    assert.ok(homepage.indexOf('campus-hero')<homepage.indexOf('class="home-memories"'));
     assert.doesNotMatch(homepage,/Enter T-NITE Wars/);
     assert.match(homepage,/class="win-card win-tnite" href="\/tnite"/);
     assert.doesNotMatch(homepage,/private preview|organizers only/i);

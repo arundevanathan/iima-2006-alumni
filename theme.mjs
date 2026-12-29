@@ -1116,7 +1116,7 @@ label,.profile-facts dt,.profile-entry dt{font-weight:600}
 .alumni-home .campus-hero{display:grid;grid-template-columns:minmax(0,1fr);min-height:0;align-items:center;gap:1rem;isolation:isolate;border-radius:0;margin:0;padding:1.25rem 1rem 1.6rem;text-align:center}
 .alumni-home .campus-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#082133fa,#0e2f4599)}
 :root[data-theme=light] .alumni-home .campus-hero::before{background:linear-gradient(0deg,#faf5e9,#faf5e933)}
-.campus-hero .hero-art{width:min(100%,330px);margin-inline:auto;position:relative}
+.campus-hero .hero-art{width:150px;margin-inline:auto;position:relative}
 .alumni-home .campus-hero .seal-link:focus-visible .seal{outline:3px solid var(--brick-fired);outline-offset:3px}
 .alumni-home .campus-hero .seal{position:absolute;top:0;right:0;bottom:auto;width:64px;height:64px;margin:0;background:#8b3f2f;color:var(--ivory);box-shadow:inset 0 0 0 3px #8b3f2f,inset 0 0 0 4px #e4c08a}
 .alumni-home .campus-hero .seal b{font-size:1.25rem}
@@ -1127,12 +1127,12 @@ label,.profile-facts dt,.profile-entry dt{font-weight:600}
 .alumni-home .campus-hero .hero-actions{margin:1rem auto 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem;max-width:28rem}
 .alumni-home .hero-actions .cta{justify-content:center;text-align:center;white-space:normal;padding:.6rem .5rem;min-height:44px;font-size:.94rem}
 @media(min-width:760px){
- .alumni-home .campus-hero{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:4vw;text-align:left;padding:clamp(2rem,4vw,4rem) max(5vw,calc((100vw - 1320px)/2))}
+ .alumni-home .campus-hero{grid-template-columns:auto minmax(0,1fr);gap:clamp(1.5rem,3vw,3rem);text-align:left;padding:clamp(1.5rem,2.5vw,2.25rem) max(5vw,calc((100vw - 1320px)/2))}
  .alumni-home .campus-hero::before{background:linear-gradient(90deg,#082133ec,#0e2f4566)}
  .reunion-cover{padding-inline-end:clamp(148px,16vw,172px)}
  .reunion-cover .reunion-title{font-size:clamp(2.25rem,5vw,4rem)}
  :root[data-theme=light] .alumni-home .campus-hero::before{background:linear-gradient(90deg,#faf5e9,#faf5e922)}
- .campus-hero .hero-art{width:100%;max-width:560px;order:1}
+ .campus-hero .hero-art{width:200px;margin:0}
  .alumni-home .campus-hero .reunion-title{justify-content:flex-start;font-size:clamp(2rem,4.2vw,4rem)}
  .alumni-home .campus-hero .hero-actions{margin:1.4rem 0 0}
 }

@@ -22,17 +22,9 @@ test('nav link appears only when the galaxy is visible to the viewer', async () 
   }
 });
 
-test('Home card names the inner circle and links to the galaxy', async () => {
+test('Home has no galaxy card', async () => {
   const w = await world();
-  const home = await body(await w.call('/', w.c2));
-  assert.match(home, /class="galaxy-home"/);
-  assert.match(home, /Your inner circle: Third, Fourth and Fifth\./);
-  assert.match(home, /href="\/galaxy"[^>]*>See your galaxy/);
-});
-
-test('Home card is absent for a thin galaxy', async () => {
-  const w = await world();
-  assert.doesNotMatch(await body(await w.call('/', w.c1)), /class="galaxy-home"/);
+  assert.doesNotMatch(await body(await w.call('/', w.c2)), /Your inner circle|See your galaxy/);
 });
 
 test('Photos of you links to the galaxy', async () => {

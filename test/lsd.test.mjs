@@ -8,7 +8,7 @@ test('LSD home entry, hub, manuscripts, authors and archive honor existing visib
   const author=await session(2,'beaded');
   sqlite.exec("INSERT INTO roster VALUES(3,'Another Admin','',''); INSERT INTO members(id,role,invited) VALUES(3,'admin',1); INSERT INTO literary_reviewers VALUES(1);");
   const otherAdmin=await session(3,'faded');
-  assert.doesNotMatch(await body(await call('/',user)),/Read the journal/);
+  assert.doesNotMatch(await body(await call('/',user)),/href="\/lsd"/);
   assert.equal((await call('/lsd',user)).status,404);
   const add=sqlite.prepare('INSERT INTO literary_articles VALUES(?,?,?,?,?,?,?,?,?)');
   add.run('first',2,'Old Buildings & New Stories','Time on campus','Reunion essay',JSON.stringify(['Here is the opening.','Line one.\nLine two.','<script>not markup</script>']),JSON.stringify(['excluded-cover','old-campus','hidden-photo','deleted-photo','bad-topic-photo']),1,0);
@@ -28,11 +28,9 @@ test('LSD home entry, hub, manuscripts, authors and archive honor existing visib
   const guest=await call('/lsd/first');
   assert.equal(guest.status,303);
   assert.match(guest.headers.get('location'),/^\/signin\?next=/);
-  assert.doesNotMatch(await body(await call('/')),/Read the journal|Here is the opening/);
+  assert.doesNotMatch(await body(await call('/')),/href="\/lsd"|Here is the opening/);
   const home=await body(await call('/',user));
-  assert.match(home,/href="\/lsd" class="lsd-action">Read the journal/);
-  assert.match(home,/The reunion issue[\s\S]*Literary Symposium Desk[\s\S]*Stories from campus, told twenty years later\./);
-  assert.match(home,/lsd-ink-scroll[\s\S]*lsd-ink-quill/);
+  assert.match(home,/href="\/lsd"/);assert.doesNotMatch(home,/Literary Symposium Desk/);
   const hub=await body(await call('/lsd',user));
   assert.match(hub,/Literary Symposium Desk/);
   assert.match(hub,/Old Buildings &amp; New Stories/);
@@ -69,7 +67,7 @@ test('LSD home entry, hub, manuscripts, authors and archive honor existing visib
   assert.equal((await call('/lsd/absent',user)).status,404);
   assert.equal((await call('/lsd/first',user,{x:'y'})).status,404);
   for(const blocked of [author,otherAdmin]){
-    assert.doesNotMatch(await body(await call('/',blocked)),/Read the journal/);
+    assert.doesNotMatch(await body(await call('/',blocked)),/href="\/lsd"/);
     assert.equal((await call('/lsd',blocked)).status,404);
     assert.equal((await call('/lsd/second',blocked)).status,404);
     assert.equal((await call('/lsd/second/edit',blocked)).status,404);
@@ -370,7 +368,7 @@ test('batch launch shows the LSD issue to members but only designated editors ca
   `);
   const [siteAdmin,editor,author]=await Promise.all([1,2,3].map(id=>session(id,'cdd'+id)));
   for(const viewer of [siteAdmin,editor,author]){
-    assert.match(await body(await call('/',viewer)),/Read the journal/);
+    assert.match(await body(await call('/',viewer)),/href="\/lsd"/);
     assert.match(await body(await call('/lsd',viewer)),/Batch essay/);
     assert.match(await body(await call('/lsd/batch-essay',viewer)),/Story copy/);
   }

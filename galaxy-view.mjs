@@ -97,17 +97,6 @@ export function sharedPhotosPage(a, b, photos, viewer) {
   <p><a class="galaxy-more" href="/compose?next=${encodeURIComponent((own ? '/galaxy' : '/galaxy/' + a.id) + '#m' + b.id)}">Have photos of ${who}? Upload them</a></p></section>`;
 }
 
-// Home: "Your inner circle: Arun, Neha and Vikram." with their faces. Nothing for a thin galaxy.
-export function galaxyHomeCard(slice) {
-  if (!slice || slice.thin) return '';
-  const top = slice.people.filter(p => p.id !== slice.center).slice(0, 3);
-  const names = top.map(p => e(firstName(p.name)));
-  const list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0];
-  return `<section class="galaxy-home" aria-label="${GALAXY_TITLE}"><div class="galaxy-home-faces">${top.map(p => face(p)).join('')}</div>
-    <div><p class="class-label">${GALAXY_TITLE}</p><p class="galaxy-home-line">Your inner circle: ${list}.</p>
-    <a class="cta" href="/galaxy">See your galaxy</a></div></section>`;
-}
-
 // Your own profile: the five you hung out with most, each linking to their row in your galaxy.
 export function galaxyProfileStrip(slice) {
   if (!slice || slice.thin) return '';

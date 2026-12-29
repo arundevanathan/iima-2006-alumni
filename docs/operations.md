@@ -439,7 +439,7 @@ Open `/poty/stage` on the projector. The stage follows the current vote and late
 
 ### Winners on Home
 
-Home carries one rolling strip of winners (`winners-banner.mjs`) in place of the Spotlight Us, POTY and T-NITE banners. Those pages are unchanged and open by direct link.
+Home opens with one rolling strip of winners (`winners-banner.mjs`) in place of the Spotlight Us, POTY and T-NITE banners. Those pages are unchanged and open by direct link.
 
 - POTY winners are read from awards in the `revealed` phase once POTY is launched. Ties are shown as joint winners. Revealing another award, such as a dorm competition, adds it without a deploy.
 - The TNite Wars 2026 placings are typed into `tniteResults` in that file. The section award (`Asli T-Nite Champions`) is left out of the strip to avoid saying it twice.
