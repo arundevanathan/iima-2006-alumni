@@ -204,6 +204,13 @@ of exactly what the signed-in person's gallery shows, streamed from R2 as an ord
 in it. Files hold up to 200 items or about 1 GB (videos by their size, each photo counted as 5 MB); a bigger gallery gets
 one button per file (`?part=2`). An item whose original is missing is skipped and logged. Code: `gallery-download.mjs`.
 
+**Then-to-now videos.** Some classmates have a short clip that turns their 2006 self into their 2026 self. When R2 holds
+`transitions/<roster id>.mp4`, that person's profile shows it in place of the Then / Now pictures, which stay under "Then
+and Now photos" below it. The owner also gets it on "Photos of you", on its own and as `iima-2006-then-to-now.mp4` in the
+download. `transitions/<roster id>.jpg` is the still shown before it plays. There is no database record: to add or
+replace a clip, upload the two objects (H.264 MP4 made with `-movflags +faststart`, `video/mp4`; the still `image/jpeg`); to remove
+one, delete them and the profile goes back to Then / Now. Code: `transitions.mjs`.
+
 **Photo formats.** The site stores JPEG and PNG. Any other photo (HEIC, WebP, GIF, AVIF, BMP, TIFF) is converted to PNG
 in the browser before upload (`photo-client.mjs`, part of `/social.js`), on Share a memory, the album editor and the
 profile editor. The format is read from the file's first bytes, and from its extension only when those say nothing, so a

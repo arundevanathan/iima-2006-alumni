@@ -2,6 +2,7 @@
 // ZIP files, streamed from R2.
 import { photosOfYou } from './faces.mjs';
 import { memoryVideos } from './memory-video.mjs';
+import { transitionOf } from './transitions.mjs';
 import { locateOriginal, streamZip } from './memory-wall-download.mjs';
 
 // A gallery that is too much for one file comes in several, so a phone never has to fetch one huge ZIP. Photo sizes are
@@ -12,7 +13,8 @@ const rows = async (db, query, ...args) => (await db.prepare(query).bind(...args
 const ids = (list, kind) => JSON.stringify([...new Set(list.map(p => p.media.split('/')).filter(bits => bits[0] === kind).map(bits => bits[1]))]);
 
 // The gallery split into files, in gallery order: [{first, items, photos, videos}], first being the place of its first item.
-export async function galleryParts(db, gallery) {
+// The member's "then to now" video, when there is one, goes into the first file without taking a numbered place.
+export async function galleryParts(db, gallery, transition = null) {
   const sizes = new Map(gallery.some(isVideo)
     ? (await rows(db, `SELECT 'video/'||id AS media,byte_length FROM ${await memoryVideos(db)} WHERE id IN (SELECT value FROM json_each(?))`,
       ids(gallery, 'video'))).map(v => [v.media, v.byte_length]) : []);
@@ -28,13 +30,19 @@ export async function galleryParts(db, gallery) {
     part[isVideo(item) ? 'videos' : 'photos']++;
     bytes += size;
   }
+  if (transition) {
+    if (!parts.length) parts.push({first: 1, items: [], photos: 0, videos: 0});
+    parts[0].transition = transition;
+    parts[0].videos++;
+  }
   return parts;
 }
 
 // One file of the member's gallery, or null when there is no such part. A missing original is left out rather than
 // failing the whole download.
 export async function galleryZip(env, me, number) {
-  const parts = await galleryParts(env.DB, await photosOfYou(env.DB, me)), part = parts[number - 1];
+  const [gallery, transition] = await Promise.all([photosOfYou(env.DB, me), transitionOf(env.MEDIA, me)]);
+  const parts = await galleryParts(env.DB, gallery, transition), part = parts[number - 1];
   if (!part) return null;
   const originals = new Map((await Promise.all([
     rows(env.DB, `SELECT 'post/'||id AS media,object_key,type FROM active_uploads WHERE id IN (SELECT value FROM json_each(?))`, ids(part.items, 'post')),
@@ -44,6 +52,10 @@ export async function galleryZip(env, me, number) {
   ])).flat().map(row => [row.media, row]));
 
   const files = [];
+  if (part.transition) {
+    const file = await locateVideo(env.MEDIA, part.transition);
+    if (file) files.push({row: file.source, index: 0, object: file.object, name: 'iima-2006-then-to-now.mp4'});
+  }
   for (let start = 0; start < part.items.length; start += 6) {
     const found = await Promise.all(part.items.slice(start, start + 6).map(item => {
       const row = originals.get(item.media);

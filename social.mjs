@@ -90,6 +90,12 @@ export const socialScript = String.raw`
     document.querySelector('[data-reunion-details-open]')?.addEventListener('click',()=>{reunionDetails.open=true;});
   }
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  const transition=document.querySelector('.profile-then-now [data-transition]');
+  // Once, when it comes into view, so nobody scrolls down to a clip that has already finished.
+  if(transition&&!reducedMotion.matches&&'IntersectionObserver' in window)new IntersectionObserver((entries,watch)=>{
+    if(!entries.some(entry=>entry.isIntersecting))return;
+    watch.disconnect();transition.play()?.catch(()=>{});
+  },{threshold:.5}).observe(transition);
   // Keep new completions at the start until the reader chooses to browse.
 ${winnersClient}
   const freshStrip=document.querySelector('[data-fresh-strip]');

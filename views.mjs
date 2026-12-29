@@ -1,3 +1,4 @@
+import {transitionPlayer} from './transitions.mjs';
 import {winnersCSS} from "./winners-banner.mjs";
 import {fundraisingCSS} from './fundraising.mjs';
 import {lsdCSS} from './lsd-style.mjs';
@@ -267,7 +268,7 @@ export function render(title,body,member,{home=false,active=null,features,shareP
     <details class="account"><summary aria-label="My profile menu">${portrait(member,false)}</summary>
       <div class="account-menu">${link('/people/'+member.id,'View profile')}
       ${member.role==='admin'?link('/admin','Admin View'):''}${themeSwitch('in-menu')}${form('/logout','','Log out')}</div></details></nav>`:'';
-  return new Response(`<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(title)} · IIMA ’06</title><link rel="icon" href="/campus/logo.png"><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>${shareMeta(sharePreview)}<link rel="stylesheet" href="${siteStylesheet}"><body class="${home?'home ':''}${member?'member-site has-mobile-nav ':''}page-${slug}${banded?' page-band':''}"><header class="bar"><div class="mast"><a class="wordmark" href="/" aria-label="IIMA Class of 2006, home"><img src="/campus/logo.png" alt=""><span class="wm-iima">IIMA</span><span class="wm-class">Class of 2006</span></a>${nav}</div></header><main>${home?'':'<h1>'+e(title)+'</h1>'}${body}</main>${footer}${member?mobileNavigation(current,features):''}${member?'<script data-member="'+member.id+'" src="/social.js?v=30" defer></script>':''}</body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+  return new Response(`<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(title)} · IIMA ’06</title><link rel="icon" href="/campus/logo.png"><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>${shareMeta(sharePreview)}<link rel="stylesheet" href="${siteStylesheet}"><body class="${home?'home ':''}${member?'member-site has-mobile-nav ':''}page-${slug}${banded?' page-band':''}"><header class="bar"><div class="mast"><a class="wordmark" href="/" aria-label="IIMA Class of 2006, home"><img src="/campus/logo.png" alt=""><span class="wm-iima">IIMA</span><span class="wm-class">Class of 2006</span></a>${nav}</div></header><main>${home?'':'<h1>'+e(title)+'</h1>'}${body}</main>${footer}${member?mobileNavigation(current,features):''}${member?'<script data-member="'+member.id+'" src="/social.js?v=31" defer></script>':''}</body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 }
 export function whatsappRequirements(details, photos={}) {
   return [['dorm','Dorm number'],['nickname','Dorm name'],['city','Current city'],['life','Life, Lately'],['family','Family']]
@@ -506,7 +507,7 @@ export const page={
         return reunion?`<div class="reunion-catchup-card" style="min-width:0">${content}${row.catchup==='incoming'?meetForm('accept',row.id,next,'Confirm catch up','reunion-confirm-catchup',row.catchup_request):row.catchup==='outgoing'?'<small style="display:block;padding:.3rem .5rem">Awaiting their confirmation</small>':''}</div>`:content;
       }).join('')}`;
   },
-  person(row,status,details,photos,stories,me,pilot,composeKey,profilePhotos={},meet={available:false},faces=false,yearbook=null,isAdmin=false,galaxy=''){
+  person(row,status,details,photos,stories,me,pilot,composeKey,profilePhotos={},meet={available:false},faces=false,yearbook=null,isAdmin=false,galaxy='',transition=false){
     const own = me === row.id;
     stories=profileMemoryRows(stories,row.id);
     const received = stories.filter(post=>post.author!==row.id);
@@ -539,6 +540,13 @@ export const page={
       const label = ({dorm:'Dorm number',nickname:'Dorm name'})[key] || labelFor(key);
       return `<div ${own?`id="profile-field-${key}" data-required-field="${key}" ${requiredKeys.has(key)&&!hasValue(key)?'data-required-missing':''}`:''} class="editable-field${key==='moment'?' entry-moment':''}${own&&requiredKeys.has(key)&&!hasValue(key)?' profile-required-missing':''}"><dt>${e(key==='city'?'Current city':label)}${requiredMark(key)}</dt><dd class="field-display">${details[key]?e(details[key]):'<span class="field-empty">Not added yet</span>'}</dd>${edit(key,label,details[key])}</div>`;
     };
+    const thenNow=()=>`<div class="then-now-grid">${['then','now'].map(slot=>{
+              const photo=profilePhotos[slot], label=slot==='then'?'Then':'Now';
+              return `<div ${own?`id="profile-field-${slot}" data-required-field="${slot}" ${!photo?'data-required-missing':''}`:''} class="then-now-slot"><h3>${label} <span>${slot==='then'?'2006':'2026'}</span></h3>
+                ${photo?`<a href="/media/${e(photo.media)}"><img src="${mediaSrc(photo.media,480)}" alt="${e(photo.caption||label+' photo of '+row.name)}" loading="lazy"></a>`:
+                 `<p>No photo shared.</p>`}
+</div>`;
+            }).join('')}</div>`;
     return `<div class="alumni-profile${own?' is-owner':''}">
       <header class="profile-header">
         <div class="profile-cover"></div>
@@ -588,14 +596,9 @@ export const page={
               <form method="post" action="/meet" data-meet-add hidden>${field('action','add')}<input type="hidden" name="target" value="">${field('next','/people/'+me+'#meet')}</form>
               <noscript><p class="meet-hint">Or open any WIMWIan’s profile and press “Ask to catch up”.</p></noscript>
             </div></section>`:''}
-          ${Object.keys(profilePhotos).length?`<section class="profile-section profile-then-now"><h2>Then / Now</h2>
-            <div class="then-now-grid">${['then','now'].map(slot=>{
-              const photo=profilePhotos[slot], label=slot==='then'?'Then':'Now';
-              return `<div ${own?`id="profile-field-${slot}" data-required-field="${slot}" ${!photo?'data-required-missing':''}`:''} class="then-now-slot"><h3>${label} <span>${slot==='then'?'2006':'2026'}</span></h3>
-                ${photo?`<a href="/media/${e(photo.media)}"><img src="${mediaSrc(photo.media,480)}" alt="${e(photo.caption||label+' photo of '+row.name)}" loading="lazy"></a>`:
-                 `<p>No photo shared.</p>`}
-</div>`;
-            }).join('')}</div></section>`:''}
+          ${transition||Object.keys(profilePhotos).length?`<section class="profile-section profile-then-now"><h2>${transition?'Then to now':'Then / Now'}</h2>
+            ${transition?transitionPlayer(row.id):''}
+            ${Object.keys(profilePhotos).length?(transition?`<details class="then-now-photos"${own&&!(profilePhotos.then&&profilePhotos.now)?' open':''}><summary>Then and Now photos</summary>${thenNow()}</details>`:thenNow()):''}</section>`:''}
           ${iimagesSection(row,yearbook,own,isAdmin)}
           ${own&&faces?`<p class="profile-section face-photos-link"><a href="/photos-of-you">Photos of you</a></p>`:''}
           ${own?galaxy:''}
@@ -719,6 +722,9 @@ export const page={
       ${split?'<h2>Download my photos and videos</h2>':''}
       <div class="gallery-download-buttons">${parts.map((part,i)=>`<a class="cta cta-primary" href="/photos-of-you.zip${split?'?part='+(i+1):''}" download>${split?`Part ${i+1} of ${parts.length}<small>${holds(part)}</small>`:'Download my photos and videos'}</a>`).join('')}</div>
       <p>${holds(total)} of you, in full quality, as ${split?parts.length+' ZIP files':'a ZIP file'}. On a phone, open ${split?'each one':'it'} in Files, then save what you want to your gallery.</p></section>`;
+  },
+  transitionCard(me){
+    return `<section class="transition-card" aria-label="Your then to now video">${transitionPlayer(me)}<div><h2>Your then to now</h2><p>From 2006 to 2026 in a few seconds. It is in your download too.</p><p><a href="/media/transition/${Number(me)}" download="iima-2006-then-to-now.mp4">Save just this video</a></p></div></section>`;
   },
   photosOfYou(list,removed=0,galaxy=false){
     const galaxyLink=galaxy?'<p class="galaxy-link"><a href="/galaxy">Who were you always photographed with?</a></p>':'';

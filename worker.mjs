@@ -28,6 +28,7 @@ import {studioCSS,studioHTML,studioJS,studioScript} from './memory-wall-studio.m
 import {candidateSQL,wallCoverage,wallDetails,wallLayouts,wallSize} from './memory-wall-selection.mjs';
 import {downloadWall,photoType} from './memory-wall-download.mjs';
 import {galleryParts,galleryZip} from './gallery-download.mjs';
+import {transitionOf} from './transitions.mjs';
 import {isMemorial, loadTribute, memorialPhotos} from './memorial.mjs';
 import { render, signIn, page, form, field, escape, whatsappRequirements, whatsappUnlock, reunionCatchups, siteCSS, siteCSSVersion } from './views.mjs';
 import { fonts } from './fonts.mjs';
@@ -232,7 +233,8 @@ async function route(req, env, record, setViewer, ctx) {
   const pilot = env.ACCESS_MODE !== 'batch';
   if (post && req.headers.get('Origin') !== u.origin) return new Response('Request denied', {status:403});
   const videoPath=path.match(/^\/media\/video\/([a-z0-9_-]{1,128})$/i);
-  if (!post && req.method !== 'GET' && !(req.method==='HEAD'&&videoPath)) return new Response(null,{status:405});
+  const transitionPath=path.match(/^\/media\/transition\/(\d{1,9})$/);
+  if (!post && req.method !== 'GET' && !(req.method==='HEAD'&&(videoPath||transitionPath))) return new Response(null,{status:405});
   if (!post && path==='/assets/machate-raho.webp') {
     return eventAsset(env,'machate-raho.webp');
   }
@@ -745,6 +747,13 @@ async function route(req, env, record, setViewer, ctx) {
       return video.poster?servePhoto(env,{object_key:video.poster,type:'image/jpeg'},req,false,ctx):noPoster();
     }
     return video?serveMemoryVideo(req,env.MEDIA,video):missing();
+  }
+  // A classmate's "then to now" video; with a width, its still. Like Then / Now photos, any signed-in member may see it.
+  if(transitionPath&&!post){
+    const video=await transitionOf(env.MEDIA,transitionPath[1]);
+    if(!video)return missing();
+    if(u.searchParams.has('w'))return servePhoto(env,{object_key:video.poster,type:'image/jpeg'},req,false,ctx);
+    return serveMemoryVideo(req,env.MEDIA,video);
   }
   if (path.startsWith('/media/') && !post) {
     const key = path.slice(7);
@@ -1379,7 +1388,7 @@ async function route(req, env, record, setViewer, ctx) {
       FROM roster r LEFT JOIN members m ON m.id=r.id LEFT JOIN attendance a ON a.member=r.id ${seedJoin} WHERE r.id=?`,+pilot,key);
     if (!row) return missing();
     if(isMemorial(row.name))return renderPage(row.name,page.memorial(row,await posts(`EXISTS(SELECT 1 FROM (SELECT ? AS id) subject_ref WHERE ${aboutPerson('subject_ref.id')} AND NOT EXISTS(SELECT 1 FROM muted_subjects m WHERE m.post=p.id))`,[key],100,'p.created DESC,p.id DESC',key),id(),await loadTribute(env.MEDIA)),member,{home:true,active:'/remembering-sachin'});
-    const [seed,selected,section,photos,stories,profilePhotos,meet,yearbook,literary] = await Promise.all([
+    const [seed,selected,section,photos,stories,profilePhotos,meet,yearbook,literary,transition] = await Promise.all([
       one(`SELECT s.source_data FROM profile_seeds s WHERE s.roster_id=? AND ${visibleSeed}`,key,+pilot),
       all(`SELECT field,value,source FROM selected_profile_fields WHERE member=? AND pilot_only<=?
         AND field NOT IN ('thenPhotoObject','nowPhotoObject') ORDER BY priority`,key,+pilot),
@@ -1394,7 +1403,8 @@ async function route(req, env, record, setViewer, ctx) {
         FROM profile_fields WHERE member=? AND field IN ('thenPhotoObject','nowPhotoObject') AND value<>''`,key,key),
       meetSummary(key),
       yearbookEntry(db,key,me,admin),
-      all(`SELECT slug,title FROM literary_articles a WHERE a.author=? AND ${literaryDirect} ORDER BY position,slug`,key,me,me)
+      all(`SELECT slug,title FROM literary_articles a WHERE a.author=? AND ${literaryDirect} ORDER BY position,slug`,key,me,me),
+      transitionOf(env.MEDIA,key)
     ]);
     const imported = parse(seed?.source_data);
     const details = {dorm:row.dorm,nickname:row.nickname,life:'',city:'',company:'',country:'',section:section?.section,education:'',professionalFocus:'',researchHighlight:''};
@@ -1402,7 +1412,7 @@ async function route(req, env, record, setViewer, ctx) {
       if (field.field==='section' && field.source==='selected_enrichment' && section) continue;
       details[field.field]=field.value;
     }
-    return renderPage(row.name,page.person({...row,literary:literaryProfile(literary),lifeGenerated:!!String(details.life||'').trim()&&selected.filter(item=>item.field==='life').at(-1)?.source==='selected_enrichment',linkedin:imported['LinkedIn URL'],profileLinks:imported['Profile links']},attendanceNames[key===me?row.own_attendance:row.status],details,photos,stories,me,pilot,id(),Object.fromEntries(profilePhotos.map(photo=>[photo.slot,photo])),meet,key===me&&await faceSchema(db),yearbook,admin,key===me?galaxyProfileStrip(await mySlice()):''),member,{home:true,active:'/people'});
+    return renderPage(row.name,page.person({...row,literary:literaryProfile(literary),lifeGenerated:!!String(details.life||'').trim()&&selected.filter(item=>item.field==='life').at(-1)?.source==='selected_enrichment',linkedin:imported['LinkedIn URL'],profileLinks:imported['Profile links']},attendanceNames[key===me?row.own_attendance:row.status],details,photos,stories,me,pilot,id(),Object.fromEntries(profilePhotos.map(photo=>[photo.slot,photo])),meet,key===me&&await faceSchema(db),yearbook,admin,key===me?galaxyProfileStrip(await mySlice()):'',!!transition),member,{home:true,active:'/people'});
   }
 
   // "Who did I hang with?": your galaxy at /galaxy; tap anyone to open theirs at /galaxy/<id> and keep exploring.
@@ -1435,8 +1445,8 @@ async function route(req, env, record, setViewer, ctx) {
   if (path==='/photos-of-you.zip' && !post) return await faceSchema(db)&&await galleryZip(env,me,Number(u.searchParams.get('part')||1))||missing();
   if (path==='/photos-of-you' && !post) {
     if (!await faceSchema(db)) return missing();
-    const gallery=await photosOfYou(db,me);
-    return show('Photos of you',page.galleryDownload(await galleryParts(db,gallery))+
+    const [gallery,transition]=await Promise.all([photosOfYou(db,me),transitionOf(env.MEDIA,me)]);
+    return show('Photos of you',page.galleryDownload(await galleryParts(db,gallery,transition))+(transition?page.transitionCard(me):'')+
       page.photosOfYou(gallery,Math.max(0,Math.min(300,Number(u.searchParams.get('removed'))||0)),galaxyVisible()));
   }
   if (path==='/profile') {
