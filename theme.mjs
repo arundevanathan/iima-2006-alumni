@@ -845,6 +845,10 @@ p,dd,.memory-quote{text-wrap:pretty}
 .gallery-download .cta{justify-content:center;min-height:52px;padding:.7rem 1.5rem;font-size:1.05rem;text-align:center;text-decoration:none}
 .gallery-download .cta small{margin-left:.5rem;color:inherit;font-weight:400;font-size:.85rem}
 @media(max-width:600px){.gallery-download .cta{width:100%}}
+.transition-video{display:block;width:100%;max-width:560px;height:auto;aspect-ratio:1;object-fit:cover;background:#082133;border-radius:var(--r)}
+.then-now-photos{margin-top:1rem}.then-now-photos summary{cursor:pointer;min-height:44px;display:list-item;align-content:center;font-weight:600}.then-now-photos[open] summary{margin-bottom:.6rem}
+.transition-card{display:flex;align-items:center;gap:1.2rem;margin:0 0 1.4rem}.transition-card .transition-video{flex:0 0 220px;width:220px}.transition-card h2{margin:0 0 .3rem;font-size:1.25rem}.transition-card p{margin:.3rem 0}
+@media(max-width:600px){.transition-card{display:block}.transition-card .transition-video{width:100%;margin-bottom:.8rem}}
 
 /* Personal gallery: generous tiles, unobtrusive bulk correction and a full-size browser. */
 .personal-gallery-intro{display:flex;align-items:center;justify-content:space-between;gap:1rem}
