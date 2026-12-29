@@ -15,7 +15,7 @@ import {parseLiteraryIds,readMemoryLinks} from './lsd-memory-links.mjs';
 import {literaryArchivePostAllowed} from './lsd-media-policy.mjs';
 import {literaryActions} from './lsd-submissions.mjs';
 import {literaryPhotos} from './lsd-related.mjs';
-import {literaryTeaser,literaryDesk,literaryArticle,literaryProfile} from './lsd.mjs';
+import {literaryDesk,literaryArticle,literaryProfile} from './lsd.mjs';
 import {organizerSearchJS} from './tnite-search.mjs';
 import {studio,catalog,settings} from './tnite-studio.mjs';
 import {standings,invitation,volunteerFamily,boundedVolunteer,volunteerChoice,configuredLeaders,volunteerNames,outsideEligibility,mergeVolunteer} from './tnite.mjs';
@@ -36,10 +36,9 @@ import { whatsappRoute } from './whatsapp.mjs';
 export { FaceContainer } from './faces.mjs';
 import { refreshGalaxy, galaxyMode, loadSnapshot, viewerSlice, sharedPhotos, galaxyCsv, hubCheck, galaxySlice, batchMap } from './galaxy.mjs';
 import { galaxyScript } from './galaxy-client.mjs';
-import { GALAXY_TITLE, galaxyPage, galaxyMissingPage, sharedPhotosPage, galaxyHomeCard, galaxyProfileStrip, galaxyAdmin } from './galaxy-view.mjs';
+import { GALAXY_TITLE, galaxyPage, galaxyMissingPage, sharedPhotosPage, galaxyProfileStrip, galaxyAdmin } from './galaxy-view.mjs';
 import { crowdPhotoFile, restoreCrowdPhoto } from './crowd-photos.mjs';
 import { SCAN_ALL_PEOPLE, faceAdminData, faceCron, faceRoute, faceSchema, forgetPostFaces, forgetTopicFaces, faceNudge, handleQueue, markRefs, photosOfYou, publishShadow, sweep } from './faces.mjs';
-import { completedProfilesCTE } from './completion.mjs';
 import { iimagesSchema, setYearbookHidden, yearbookEntry, yearbookPhotoKey } from './iimages2006.mjs';
 
 import { reunionWorkbook } from './reunion-export.mjs';
@@ -785,33 +784,6 @@ async function route(req, env, record, setViewer, ctx) {
     const next = more ? '/memories?before='+last.created+'&cursor='+encode(last.id)+(q?'&q='+encode(q):'') : '';
     return {rows,next};
   }
-  // Newest completed profiles. Reads the per-member summary maintained by migration 0018's triggers;
-  // ranks only completed members, then resolves portraits for the twelve shown.
-  async function freshProfiles() {
-    const mode = pilot ? 'pilot' : 'public';
-    try {
-      return await all(`SELECT r.id,r.name,r.dorm,r.nickname,f.city,f.life,${portrait} AS portrait,
-          f.completed_at,f.completion_basis
-        FROM (SELECT st.member,st.city_${mode} AS city,st.life_${mode} AS life,pc.completed_at,pc.basis AS completion_basis,
-            coalesce(pc.completed_at,pc.observed_at,0) AS rank_at,coalesce(pc.observed_order,0) AS rank_order,rr.name AS rank_name
-          FROM profile_completion_state st JOIN roster rr ON rr.id=st.member
-          LEFT JOIN profile_completion pc ON pc.member=st.member
-          WHERE st.complete_${mode}=1 AND lower(trim(rr.name))<>'sachin kumar suman' AND NOT EXISTS(SELECT 1 FROM members m WHERE m.id=st.member AND m.suspended=1)
-          ORDER BY rank_at DESC,rank_order DESC,rank_name LIMIT 12) f
-        JOIN roster r ON r.id=f.member ${seedJoin}
-        ORDER BY f.rank_at DESC,f.rank_order DESC,f.rank_name`,+pilot);
-    } catch (error) {
-      // Before migration 0018 is applied, fall back to resolving completion across the roster.
-      if (!/no such table: profile_completion_state/.test(error?.message||'')) throw error;
-      return all(`${completedProfilesCTE}
-        SELECT r.id,r.name,r.dorm,r.nickname,c.city,c.life,${portrait} AS portrait,
-          pc.completed_at,pc.basis AS completion_basis
-        FROM completed_profiles c JOIN roster r ON r.id=c.id ${seedJoin}
-        LEFT JOIN profile_completion pc ON pc.member=r.id
-        WHERE lower(trim(r.name))<>'sachin kumar suman' AND NOT EXISTS(SELECT 1 FROM members m WHERE m.id=r.id AND m.suspended=1)
-        ORDER BY coalesce(pc.completed_at,pc.observed_at,0) DESC,pc.observed_order DESC,r.name LIMIT 12`,+pilot,+pilot);
-    }
-  }
   // "Looking forward to meeting": tolerant of a database where migration 0014 has not run yet.
   const meetLimit = 60;
   async function meetSummary(target=null) {
@@ -1235,11 +1207,9 @@ async function route(req, env, record, setViewer, ctx) {
     return renderPage(summary.title,literaryArticle(article,photos,next),member,{home:true,active:summary.inIssue?'/lsd':'/'});
   }
   if (path==='/') {
-    const [{rows,next},meet,unlock,fresh,features] = await Promise.all([
-      feed(9),meetSummary(),whatsappCompletion(),freshProfiles(),loadFeatureNav()
-    ]);
+    const [{rows,next},unlock,features] = await Promise.all([feed(9),whatsappCompletion(),loadFeatureNav()]);
     const winners=await winnersBanner({all,awards:features.events.poty,tnite:features.tnite,portraitSQL:portrait,seedJoin,pilot,e:escape});
-    return renderPage('Kal • Aaj • Aur Kal',page.home(rows,next,id(),me,meet,unlock,fresh,await faceNudge(env,me),!!await one("SELECT id FROM roster WHERE lower(trim(name))='sachin kumar suman'"),winners,features.lsd?literaryTeaser():'',features.fundraising?fundraisingTeaser():'',galaxyHomeCard(await mySlice())),member,{home:true,active:'/'});
+    return renderPage('Kal • Aaj • Aur Kal',page.home(rows,next,id(),me,{unlock,nudge:await faceNudge(env,me),winners,fundraising:features.fundraising?fundraisingTeaser():''}),member,{home:true,active:'/'});
   }
   if (tnEnabled && path==='/admin/reunion-performances' && !post) {
     const lead=await leadSection();

@@ -37,7 +37,7 @@ function article(sqlite,{published=0}={}) {
     .run('memoir',2,'A Test Memoir','','','["One paragraph."]','[]',1,published);
 }
 
-test('private menu tabs match Home feature cards, without widening author or admin access',async()=>{
+test('private menu tabs follow access, without widening author or admin access',async()=>{
   const {sqlite,call,session}=fixture();
   const editor=await session(1,'f100'),author=await session(2,'f200');
   sqlite.exec(`INSERT INTO roster VALUES(3,'Another Admin','','');
@@ -50,7 +50,6 @@ test('private menu tabs match Home feature cards, without widening author or adm
   article(sqlite);
   sqlite.exec("INSERT INTO literary_review_articles VALUES('memoir'); INSERT INTO tnite_reviewers VALUES(1);");
   const home=await body(await call('/',editor,null,{Accept:'text/html'}));
-  assert.match(home,/<a href="\/lsd" class="lsd-action">Read the journal/);
   assert.match(home,/<main>[\s\S]*href="\/tnite"/);
   links(home,{lsd:true});
   links(await body(await call('/people',editor)),{lsd:true});
@@ -85,7 +84,7 @@ test('published features appear independently and follow changes to state',async
   const home=await body(await call('/',classmate));
   links(home,{lsd:true});
   assert.doesNotMatch(home,/Enter T-NITE Wars|<section class="tn-studio-teaser"/);
-  assert.match(home,/class="winners"[\s\S]*class="giving-teaser"[\s\S]*class="lsd-teaser"/);
+  assert.match(home,/class="winners"[\s\S]*class="giving-teaser"/);
   assert.equal((await call('/tnite',classmate)).status,200);
   assert.equal((await call('/tnite/studio',classmate)).status,404);
   assert.equal((await call('/tnite/volunteers',classmate)).status,404);
