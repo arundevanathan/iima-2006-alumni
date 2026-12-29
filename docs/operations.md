@@ -209,7 +209,9 @@ one button per file (`?part=2`). An item whose original is missing is skipped an
 and Now photos" below it. The owner also gets it on "Photos of you", on its own and as `iima-2006-then-to-now.mp4` in the
 download. `transitions/<roster id>.jpg` is the still shown before it plays. There is no database record: to add or
 replace a clip, upload the two objects (H.264 MP4 made with `-movflags +faststart`, `video/mp4`; the still `image/jpeg`); to remove
-one, delete them and the profile goes back to Then / Now. Code: `transitions.mjs`.
+one, delete them and the profile goes back to Then / Now. Each video also has its own page for signed-in
+members, `/people/<roster id>/transition`, and `/transition` is one link to send to everyone: it
+opens the reader's own video, after sign-in if needed, or says there is none yet. Code: `transitions.mjs`.
 
 **Photo formats.** The site stores JPEG and PNG. Any other photo (HEIC, WebP, GIF, AVIF, BMP, TIFF) is converted to PNG
 in the browser before upload (`photo-client.mjs`, part of `/social.js`), on Share a memory, the album editor and the

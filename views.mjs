@@ -262,7 +262,7 @@ export function render(title,body,member,{home=false,active=null,features,shareP
     <details class="account"><summary aria-label="My profile menu">${portrait(member,false)}</summary>
       <div class="account-menu">${link('/people/'+member.id,'View profile')}
       ${member.role==='admin'?link('/admin','Admin View'):''}${themeSwitch('in-menu')}${form('/logout','','Log out')}</div></details></nav>`:'';
-  return new Response(`<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(title)} · IIMA ’06</title><link rel="icon" href="/campus/logo.png"><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>${shareMeta(sharePreview)}<link rel="stylesheet" href="${siteStylesheet}"><body class="${home?'home ':''}${member?'member-site has-mobile-nav ':''}page-${slug}${banded?' page-band':''}"><header class="bar"><div class="mast"><a class="wordmark" href="/" aria-label="IIMA Class of 2006, home"><img src="/campus/logo.png" alt=""><span class="wm-iima">IIMA</span><span class="wm-class">Class of 2006</span></a>${nav}</div></header><main>${home?'':'<h1>'+e(title)+'</h1>'}${body}</main>${footer}${member?mobileNavigation(current,features):''}${member?'<script data-member="'+member.id+'" src="/social.js?v=31" defer></script>':''}</body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+  return new Response(`<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(title)} · IIMA ’06</title><link rel="icon" href="/campus/logo.png"><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>${shareMeta(sharePreview)}<link rel="stylesheet" href="${siteStylesheet}"><body class="${home?'home ':''}${member?'member-site has-mobile-nav ':''}page-${slug}${banded?' page-band':''}"><header class="bar"><div class="mast"><a class="wordmark" href="/" aria-label="IIMA Class of 2006, home"><img src="/campus/logo.png" alt=""><span class="wm-iima">IIMA</span><span class="wm-class">Class of 2006</span></a>${nav}</div></header><main>${home?'':'<h1>'+e(title)+'</h1>'}${body}</main>${footer}${member?mobileNavigation(current,features):''}${member?'<script data-member="'+member.id+'" src="/social.js?v=32" defer></script>':''}</body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 }
 export function whatsappRequirements(details, photos={}) {
   return [['dorm','Dorm number'],['nickname','Dorm name'],['city','Current city'],['life','Life, Lately'],['family','Family']]
@@ -581,7 +581,7 @@ export const page={
               <noscript><p class="meet-hint">Or open any WIMWIan’s profile and press “Ask to catch up”.</p></noscript>
             </div></section>`:''}
           ${transition||Object.keys(profilePhotos).length?`<section class="profile-section profile-then-now"><h2>${transition?'Then to now':'Then / Now'}</h2>
-            ${transition?transitionPlayer(row.id):''}
+            ${transition?transitionPlayer(row.id)+`<p class="transition-link"><a href="/people/${row.id}/transition">Open or share this video on its own page</a></p>`:''}
             ${Object.keys(profilePhotos).length?(transition?`<details class="then-now-photos"${own&&!(profilePhotos.then&&profilePhotos.now)?' open':''}><summary>Then and Now photos</summary>${thenNow()}</details>`:thenNow()):''}</section>`:''}
           ${iimagesSection(row,yearbook,own,isAdmin)}
           ${own&&faces?`<p class="profile-section face-photos-link"><a href="/photos-of-you">Photos of you</a></p>`:''}
@@ -705,10 +705,18 @@ export const page={
     return `<section class="gallery-download" aria-label="Download my photos and videos">
       ${split?'<h2>Download my photos and videos</h2>':''}
       <div class="gallery-download-buttons">${parts.map((part,i)=>`<a class="cta cta-primary" href="/photos-of-you.zip${split?'?part='+(i+1):''}" download>${split?`Part ${i+1} of ${parts.length}<small>${holds(part)}</small>`:'Download my photos and videos'}</a>`).join('')}</div>
-      <p>${holds(total)} of you, in full quality, as ${split?parts.length+' ZIP files':'a ZIP file'}. On a phone, open ${split?'each one':'it'} in Files, then save what you want to your gallery.</p></section>`;
+      <p>${holds(total)} of you, in full quality, as ${split?parts.length+' ZIP files':'a ZIP file'}. On a phone, open ${split?'each one':'it'} in Files, then save what you want to your gallery.</p>${parts.some(part=>part.transition)?`<p>Your then to now video is ${split?'in Part 1':'included'}, as <strong>iima-2006-then-to-now.mp4</strong>.</p>`:''}</section>`;
+  },
+  noTransition(me){
+    return `<section class="transition-page"><p>There’s no then to now video for you yet. Your Then and Now photos are on your profile.</p>
+      <p class="transition-page-links"><a class="cta cta-primary" href="/people/${Number(me)}">See your profile</a><a class="cta" href="/people">See your classmates</a></p></section>`;
+  },
+  transitionPage(row,own){
+    return `<section class="transition-page">${transitionPlayer(row.id)}<p>2006 to 2026 in a few seconds.</p>
+      <p class="transition-page-links">${own?`<a class="cta cta-primary" href="/media/transition/${row.id}" download="iima-2006-then-to-now.mp4">Save this video</a>`:''}<a class="cta" href="/people/${row.id}">See ${own?'your':`${e(row.name.trim().split(/\s+/)[0])}’s`} profile</a></p></section>`;
   },
   transitionCard(me){
-    return `<section class="transition-card" aria-label="Your then to now video">${transitionPlayer(me)}<div><h2>Your then to now</h2><p>From 2006 to 2026 in a few seconds. It is in your download too.</p><p><a href="/media/transition/${Number(me)}" download="iima-2006-then-to-now.mp4">Save just this video</a></p></div></section>`;
+    return `<section class="transition-card" aria-label="Your then to now video">${transitionPlayer(me)}<div><h2>Your then to now</h2><p>From 2006 to 2026 in a few seconds. It is in your download too.</p><p><a href="/people/${Number(me)}/transition">Open its own page</a></p><p><a href="/media/transition/${Number(me)}" download="iima-2006-then-to-now.mp4">Save just this video</a></p></div></section>`;
   },
   photosOfYou(list,removed=0,galaxy=false){
     const galaxyLink=galaxy?'<p class="galaxy-link"><a href="/galaxy">Who were you always photographed with?</a></p>':'';

@@ -172,7 +172,7 @@ export default {
         const html = (await response.text()).replace('<html lang="en" data-theme="dark"','<html lang="en" data-theme="light"');
         response = new Response(html,{status:response.status,headers:response.headers});
       }
-      const acceptedPage=/^\/(?:$|signin$|memories$|people(?:\/\d+)?$|reunion$|gallery$|photos-of-you$|galaxy(?:\/\d+)?$|topics(?:\/[\w-]+)?$|posts\/[\w-]+$|notifications$|compose$|wa\/(?:batch)?$)/;
+      const acceptedPage=/^\/(?:$|signin$|memories$|people(?:\/\d+(?:\/transition)?)?$|reunion$|gallery$|photos-of-you$|transition$|galaxy(?:\/\d+)?$|topics(?:\/[\w-]+)?$|posts\/[\w-]+$|notifications$|compose$|wa\/(?:batch)?$)/;
       const automated=/bot|crawler|spider|preview|whatsapp|facebookexternalhit/i.test(request.headers.get('User-Agent')||'');
       const intent=(request.headers.get('Sec-Purpose')||'')+' '+(request.headers.get('Purpose')||'');
       if(request.method==='GET' && response.ok && acceptedPage.test(path) &&
@@ -1350,6 +1350,16 @@ async function route(req, env, record, setViewer, ctx) {
     const saved = await one('SELECT details FROM reunion_logistics WHERE member=?',me);
     const tniteListed=tnEnabled&&live.listed!==false;
     return renderPage('December reunion',page.reunion(member,tracker,saved && parse(saved.details),directory,u.searchParams.get('saved')==='1',tniteListed&&(await editor()||!!await leadSection()),tniteListed,!!live?.signup,await events()),member,{home:true});
+  }
+  // One link for the whole batch: /transition opens the reader's own "then to now" video, after sign-in if needed.
+  // Each video also has its own address; without a video that one opens the profile.
+  if (path==='/transition' && !post) return await transitionOf(env.MEDIA,me)?redirect('/people/'+me+'/transition'):show('Your then to now',page.noTransition(me));
+  const transitionPage = path.match(/^\/people\/(\d{1,9})\/transition$/);
+  if (transitionPage && !post) {
+    const row = await one('SELECT id,name FROM roster WHERE id=?',Number(transitionPage[1]));
+    if (!row) return missing();
+    if (isMemorial(row.name) || !await transitionOf(env.MEDIA,row.id)) return redirect('/people/'+row.id);
+    return show(row.name+': then to now',page.transitionPage(row,row.id===me));
   }
   const person = path.match(/^\/people\/(\d+)$/);
   if (person) {

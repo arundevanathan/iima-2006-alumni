@@ -90,7 +90,7 @@ export const socialScript = String.raw`
     document.querySelector('[data-reunion-details-open]')?.addEventListener('click',()=>{reunionDetails.open=true;});
   }
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-  const transition=document.querySelector('.profile-then-now [data-transition]');
+  const transition=document.querySelector('.profile-then-now [data-transition],.transition-page [data-transition]');
   // Once, when it comes into view, so nobody scrolls down to a clip that has already finished.
   if(transition&&!reducedMotion.matches&&'IntersectionObserver' in window)new IntersectionObserver((entries,watch)=>{
     if(!entries.some(entry=>entry.isIntersecting))return;
