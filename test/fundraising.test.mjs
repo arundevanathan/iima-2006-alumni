@@ -79,6 +79,20 @@ test('signed-in members can pledge both causes, edit and withdraw; amounts sum p
   assert.match(remaining,/₹16,000/);assert.match(remaining,/Your pledge for Sharanya Earth Foundation: ₹2,000/);
   assert.doesNotMatch(remaining,/Your pledge for IIM Ahmedabad: ₹8,000/);
 });
+test('IIMA links to the PGP 2006 drive after saving and on return visits, separately from Sharanya',async()=>{
+  const {call,ordinary}=await setup();
+  const campaign='https://endowment.iima.ac.in/donation-campaigns/pgp-2006/';
+  const saved=await call('/fundraising/pledge',ordinary,values());
+  const confirmation=await body(await call(location(saved),ordinary));
+  assert.ok(confirmation.includes(`class="cta giving-donate-confirm" href="${campaign}"`));
+  assert.doesNotMatch(confirmation,/follow up with payment details/);
+  const other=await call('/fundraising/pledge',ordinary,values({cause:'sharanya'}));
+  assert.ok((await body(await call(location(other),ordinary))).includes('class="cta giving-donate-confirm" href="/fundraising/sharanya/payment"'));
+  const page=await body(await call('/fundraising',ordinary));
+  assert.ok(page.includes(`class="cta giving-donate" href="${campaign}"`));
+  assert.ok(page.includes('class="cta giving-donate" href="/fundraising/sharanya/payment"'));
+  assert.doesNotMatch(page,/class="cta giving-donate-confirm"/);
+});
 test('invalid or cross-origin pledges cannot enter production data',async()=>{
   const {call,owner,env,sqlite}=await setup();
   for(const change of [{amount:'0'},{amount:'1.2'},{amount:'1e6'},{amount:'100000001'},{recognition:'hidden'}]){
@@ -98,9 +112,8 @@ test('header shows pledge progress by cause; IIMA explains the Endowment Fund wi
   const html=await body(first);
   assert.match(html,/<header class="giving-hero">(?:(?!<\/header>)[\s\S])*class="giving-meters"(?:(?!<\/header>)[\s\S])*₹1 crore target(?:(?!<\/header>)[\s\S])*₹25 lakh target/);
   assert.match(html,/collective commitment of ₹100 crore/);
-  assert.match(html,/The Class of 2001 set up a scholarship fund/);
-  assert.match(html,/₹1\.4 crore in the first phase/);
-  assert.match(html,/donation-campaigns\/pgp-2001\//);
+  assert.ok(html.includes('href="https://endowment.iima.ac.in/donation-campaigns/pgp-2006/">View the PGP 2006 donation drive</a>'));
+  assert.doesNotMatch(html,/pgp-2001/);
   const sources=[...html.matchAll(/<a class="giving-source"[^>]*>/g)].map(m=>m[0]);
   assert.equal(sources.length,4);
   assert.ok(sources.every(link=>link.includes('target="_blank"')&&link.includes('rel="noopener noreferrer"')));
