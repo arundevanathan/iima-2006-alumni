@@ -10,8 +10,10 @@ export const fundraisingAdmin = id => committee.has(id);
 
 const causes = [
   {id:'iima',name:'IIM Ahmedabad',title:'Give back to the place that shaped us',target:10_000_000,
+    paymentUrl:'https://endowment.iima.ac.in/donation-campaigns/pgp-2006/',
     description:'Ten IIMA alumni got the Endowment Fund started in 2020 with a collective commitment of ₹100 crore. The Fund now brings together contributions from alumni and other partners to give the Institute a lasting source of support.'},
   {id:'sharanya',name:'Sharanya Earth Foundation',title:'Help rescued animals get moving again',target:2_500_000,
+    paymentUrl:'/fundraising/sharanya/payment',
     description:'Co-founded by our batchmate Rohit Shankar, Sharanya rescues and rehabilitates animals in and around Puducherry and neighbouring Tamil Nadu. Its seven-acre sanctuary is being developed as a home for animals that cannot safely return to the streets.'}
 ];
 const rupees=value=>'₹'+new Intl.NumberFormat('en-IN').format(value);
@@ -39,21 +41,26 @@ function pledgeForm(c, own, notice){
     <fieldset class="giving-choice"><legend>Recognition</legend><div class="giving-choice-options"><label><input type="radio" name="recognition" value="credit"${credit?' checked':''}> I’m happy to be credited by name</label>
     <label><input type="radio" name="recognition" value="anonymous"${credit?'':' checked'}> Keep my pledge anonymous to classmates</label></div></fieldset>
     <p class="giving-privacy">Fundraising admins can see your name and pledge amount. Sujay and Champi will use these details to follow up.</p>
-    <div class="giving-pledge-actions"><button name="action" value="save">${own?'Update pledge':'Save pledge'}</button>${own&&c.id==='sharanya'?`<a class="cta giving-donate" href="/fundraising/sharanya/payment" target="_blank" rel="noopener noreferrer">Donate</a>`:''}</div>
+    <div class="giving-pledge-actions"><button name="action" value="save">${own?'Update pledge':'Save pledge'}</button>${own?`<a class="cta giving-donate" href="${c.paymentUrl}" target="_blank" rel="noopener noreferrer">Donate</a>`:''}</div>
     </form>
     ${own?`<details class="giving-withdraw"><summary>Withdraw pledge</summary><form action="/fundraising/pledge" method="post">${hidden('cause',c.id)}${hidden('revision',own.revision)}<button name="action" value="withdraw">Confirm withdrawal</button></form></details>`:''}
     </div>`;
 }
 export function fundraisingPage({totals,own,admin,notice,noticeCause,adminRows=[]}){
-  const alerts={saved:'Pledge saved. Thank you for giving back. The committee will follow up with payment details.',withdrawn:'Your pledge was withdrawn.',stale:'This pledge changed since you opened the page. Review the current details below and try again.',invalid:'Enter a positive whole-rupee amount and choose a recognition option.'};
+  const alerts={withdrawn:'Your pledge was withdrawn.',stale:'This pledge changed since you opened the page. Review the current details below and try again.',invalid:'Enter a positive whole-rupee amount and choose a recognition option.'};
+  function pledgeNotice(c){
+    if(noticeCause!==c.id)return null;
+    if(notice==='saved'&&own[c.id])return `Thank you for pledging to ${c.name}. <a class="cta giving-donate-confirm" href="${c.paymentUrl}" target="_blank" rel="noopener noreferrer" aria-label="Complete your payment for ${c.name} (opens in a new tab)">Complete your payment <span aria-hidden="true">↗</span></a>`;
+    return Object.hasOwn(alerts,notice)?alerts[notice]:null;
+  }
   return `<div class="giving-page"><header class="giving-hero"><p class="giving-label">IIMA Class of 2006</p><h1>Let’s give back together</h1><p class="giving-intro">Pick a cause you care about. A pledge of any size is welcome.</p>
   <section class="giving-progress" aria-label="Batch pledge progress"><div class="giving-meters">${causes.map(c=>meter(c,totals[c.id])).join('')}</div></section></header>
   ${causes.map((c,i)=>`<section class="giving-cause" id="${c.id}" aria-labelledby="giving-${c.id}">
     <div class="giving-image giving-image-${c.id}">${i===0?'<img src="/campus/arches.webp" alt="Brick arches on the IIM Ahmedabad campus">':'<img src="/fundraising/photos/animal-sanctuary-v1.webp" alt="Dogs gathered around a caretaker at Sharanya’s animal sanctuary" loading="lazy">'}<span>${i===0?'01 / Alma mater':'02 / Animal welfare'}</span></div>
     ${i===1?'<p class="giving-image-credit">Photo: Sharanya Earth Foundation</p>':''}
     <div class="giving-cause-grid"><div class="giving-story"><p class="giving-label">${c.name}</p><h2 id="giving-${c.id}">${c.title}</h2><p>${c.description}</p>
-    ${i===0?`<p class="giving-aside"><strong>How other batches have given back.</strong> The Class of 2001 set up a scholarship fund in memory of three classmates. They raised ₹1.4 crore in the first phase of their campaign, according to the IIMA Endowment Fund.</p>
-    <p><a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://endowment.iima.ac.in/role-of-endowment/">About the Endowment Fund</a> · <a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://endowment.iima.ac.in/donation-campaigns/pgp-2001/">Read about the Class of 2001 campaign</a></p>`:
+    ${i===0?`<p class="giving-aside"><strong>Our 20-year reunion gift.</strong> We’re aiming to raise ₹1 crore for IIMA. Record your pledge here, then donate through the PGP 2006 campaign on the Endowment Fund website.</p>
+    <p><a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://endowment.iima.ac.in/role-of-endowment/">About the Endowment Fund</a> · <a class="giving-source" target="_blank" rel="noopener noreferrer" href="${c.paymentUrl}">View the PGP 2006 donation drive</a></p>`:
     `<p>The sanctuary gives injured, disabled and elderly animals a place to recover or receive long-term care. Sharanya also works to restore native biodiversity and maintain a seed bank.</p>
     <p class="giving-aside"><strong>What our pledge would support:</strong> a proposed animal prosthetics lab to help animals that have lost limbs regain mobility. The committee estimates ₹20–25 lakh for setup and the first several months of operation.</p>
     <figure class="giving-story-photo">
@@ -61,7 +68,7 @@ export function fundraisingPage({totals,own,admin,notice,noticeCause,adminRows=[
       <figcaption><strong>Meet Jimmy Joy.</strong> When his hind legs could no longer support him, the team made him a small cart so he could run again. <a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://sharanyaearth.org/jimmy-joy/">Read his story</a>. <small>Photo: Sharanya Earth Foundation</small></figcaption>
     </figure>
     <a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://sharanyaearth.org/about/">Explore Sharanya’s work</a>`}
-    </div>${pledgeForm(c,own[c.id],noticeCause===c.id&&Object.hasOwn(alerts,notice)?(c.id==='sharanya'&&notice==='saved'?'Thank you for pledging to Sharanya Earth Foundation. <a class="cta giving-donate-confirm" href="/fundraising/sharanya/payment" target="_blank" rel="noopener noreferrer" aria-label="Complete your payment on Sharanya Earth’s website (opens in a new tab)">Complete your payment <span aria-hidden="true">↗</span></a>':alerts[notice]):null)}</div></section>`).join('')}
+    </div>${pledgeForm(c,own[c.id],pledgeNotice(c))}</div></section>`).join('')}
     ${admin?fundraisingAdminPanel(adminRows)+followUpLink:''}</div>`;
 }
 export function fundraisingAdminPage(rows){
