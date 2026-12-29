@@ -57,3 +57,24 @@ test('it is offered on your own Photos of you and in the download, even with no 
   assert.doesNotMatch(await body(await w.as(1, '/photos-of-you')), /transition/);
   assert.equal((await w.as(1, '/photos-of-you.zip')).status, 404);
 });
+
+test('each video has its own page, and /transition is your own', async () => {
+  const w = world(); w.clip(2);
+  const page = await body(await w.as(1, '/people/2/transition'));
+  assert.match(page, /class="transition-page">[^>]*data-transition src="\/media\/transition\/2"/);
+  assert.doesNotMatch(page, /Save this video/);
+  assert.match(await body(await w.as(2, '/people/2/transition')), /Save this video/);
+  assert.match(await body(await w.as(1, '/people/2')), /href="\/people\/2\/transition"/);
+  assert.equal((await w.as(2, '/transition')).headers.get('Location'), '/people/2/transition');
+  assert.match(await body(await w.as(1, '/transition')), /no then to now video for you yet/);
+  assert.equal((await w.as(2, '/people/1/transition')).headers.get('Location'), '/people/1');
+  assert.equal((await w.as(2, '/people/999/transition')).status, 404);
+  assert.equal((await w.call('/transition')).headers.get('Location'), '/signin?next=%2Ftransition');
+  assert.equal((await w.call('/people/2/transition')).headers.get('Location'), '/signin?next=%2Fpeople%2F2%2Ftransition');
+  assert.match(await body(await w.call('/signin?id=2&next=%2Ftransition')), /name="next" value="\/transition"/);
+});
+
+test('the download says the video is in it', async () => {
+  const w = world(); w.clip(2);
+  assert.match(await body(await w.as(2, '/photos-of-you')), /then to now video is included, as <strong>iima-2006-then-to-now\.mp4/);
+});
