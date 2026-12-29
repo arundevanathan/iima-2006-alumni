@@ -65,7 +65,7 @@ test('signed-in members can pledge both causes, edit and withdraw; amounts sum p
   assert.match(location(await call('/fundraising/pledge',owner,values())),/result=saved/);
   const run=await call('/fundraising/pledge',owner,values({cause:'sharanya',amount:'2000',preference:'',recognition:'credit'}));
   assert.match(location(run),/result=saved/);
-  assert.match(await body(await call(location(run),owner)),/Complete your payment/);
+  assert.match(await body(await call(location(run),owner)),/Pay Sharanya/);
   assert.match(location(await call('/fundraising/pledge',sujay,values({amount:'16000'}))),/result=saved/);
   assert.match(location(await call('/fundraising/pledge',owner,values({amount:'9999'}))),/result=stale/);
   const peerView=await body(await call('/fundraising',sujay));
@@ -79,19 +79,29 @@ test('signed-in members can pledge both causes, edit and withdraw; amounts sum p
   assert.match(remaining,/₹16,000/);assert.match(remaining,/Your pledge for Sharanya Earth Foundation: ₹2,000/);
   assert.doesNotMatch(remaining,/Your pledge for IIM Ahmedabad: ₹8,000/);
 });
-test('IIMA links to the PGP 2006 drive after saving and on return visits, separately from Sharanya',async()=>{
-  const {call,ordinary}=await setup();
-  const campaign='/fundraising/iima/payment';
-  const saved=await call('/fundraising/pledge',ordinary,values());
-  const confirmation=await body(await call(location(saved),ordinary));
-  assert.ok(confirmation.includes(`class="cta giving-donate-confirm" href="${campaign}"`));
-  assert.doesNotMatch(confirmation,/follow up with payment details/);
-  const other=await call('/fundraising/pledge',ordinary,values({cause:'sharanya'}));
-  assert.ok((await body(await call(location(other),ordinary))).includes('class="cta giving-donate-confirm" href="/fundraising/sharanya/payment"'));
+test('saved pledges keep their payment buttons at the top and above the edit form after clicks and revisits',async()=>{
+  const {call,ordinary,sqlite}=await setup();
+  const buttons=(html,cause)=>html.split(`class="cta giving-pay" href="/fundraising/${cause}/payment"`).length-1;
+  for(const [cause,payee,amount] of [['iima','IIMA','5000'],['sharanya','Sharanya','2300']]){
+    const saved=await call('/fundraising/pledge',ordinary,values({cause,amount}));
+    const confirmation=await body(await call(location(saved),ordinary));
+    assert.equal(buttons(confirmation,cause),2);
+    assert.ok(confirmation.includes(`>Pay ${payee} <`));
+    if(cause==='iima')assert.equal(buttons(confirmation,'sharanya'),0);
+    await call(`/fundraising/${cause}/payment`,ordinary);
+  }
   const page=await body(await call('/fundraising',ordinary));
-  assert.ok(page.includes(`class="cta giving-donate" href="${campaign}"`));
-  assert.ok(page.includes('class="cta giving-donate" href="/fundraising/sharanya/payment"'));
-  assert.doesNotMatch(page,/class="cta giving-donate-confirm"/);
+  const header=page.split('class="giving-progress"')[0];
+  assert.match(header,/₹5,000[^]*?Pay IIMA[^]*?₹2,300[^]*?Pay Sharanya/);
+  for(const cause of ['iima','sharanya']){
+    assert.equal(buttons(header,cause),1);
+    const card=page.split(`id="pledge-${cause}"`)[1].split('<form')[0];
+    assert.equal(buttons(card,cause),1);
+  }
+  await call('/fundraising/pledge',ordinary,values({action:'withdraw',revision:revision(sqlite,2)}));
+  const remaining=await body(await call('/fundraising',ordinary));
+  assert.equal(buttons(remaining,'iima'),0);
+  assert.equal(buttons(remaining,'sharanya'),2);
 });
 test('payment redirects update only the signed-in donor’s matching pledge and report each cause separately',async()=>{
   const {call,ordinary,owner,sqlite}=await setup();
@@ -140,10 +150,12 @@ test('header shows pledge progress by cause; IIMA explains the Endowment Fund wi
   const html=await body(first);
   assert.match(html,/<header class="giving-hero">(?:(?!<\/header>)[\s\S])*class="giving-meters"(?:(?!<\/header>)[\s\S])*₹1 crore target(?:(?!<\/header>)[\s\S])*₹25 lakh target/);
   assert.match(html,/collective commitment of ₹100 crore/);
-  assert.ok(html.includes('href="/fundraising/iima/payment">View the PGP 2006 donation drive</a>'));
+  assert.ok(html.includes('href="/fundraising/iima/payment">Pay IIMA through the PGP 2006 campaign ↗</a>'));
   assert.doesNotMatch(html,/pgp-2001/);
   const sources=[...html.matchAll(/<a class="giving-source"[^>]*>/g)].map(m=>m[0]);
-  assert.equal(sources.length,4);
+  assert.equal(sources.length,5);
+  assert.ok(html.includes('href="/fundraising/sharanya/payment">Pay Sharanya Earth Foundation ↗</a>'));
+  assert.doesNotMatch(html,/class="giving-saved"|class="cta giving-pay"/);
   assert.ok(sources.every(link=>link.includes('target="_blank"')&&link.includes('rel="noopener noreferrer"')));
   assert.doesNotMatch(html,/>Scholarship<|>Research<|areas-of-support-scholarships-and-awards|areas-of-support-research-chairs/);
   assert.doesNotMatch(html,/name="preference"|IIMA preference|Individual amounts aren’t displayed/);
