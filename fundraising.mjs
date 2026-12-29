@@ -13,13 +13,13 @@ const causes = [
     paymentUrl:'https://endowment.iima.ac.in/donation-campaigns/pgp-2006/',
     description:'Ten IIMA alumni got the Endowment Fund started in 2020 with a collective commitment of ₹100 crore. The Fund now brings together contributions from alumni and other partners to give the Institute a lasting source of support.'},
   {id:'sharanya',name:'Sharanya Earth Foundation',title:'Help rescued animals get moving again',target:2_500_000,
-    paymentUrl:'/fundraising/sharanya/payment',
+    paymentUrl:'https://sharanyaearth.org/join-us/',
     description:'Co-founded by our batchmate Rohit Shankar, Sharanya rescues and rehabilitates animals in and around Puducherry and neighbouring Tamil Nadu. Its seven-acre sanctuary is being developed as a home for animals that cannot safely return to the streets.'}
 ];
 const rupees=value=>'₹'+new Intl.NumberFormat('en-IN').format(value);
 const targetLabel=id=>id==='iima'?'₹1 crore':'₹25 lakh';
 const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const sharanyaDonationUrl='https://sharanyaearth.org/join-us/';
+const paymentPath=c=>`/fundraising/${c.id}/payment`;
 // D1 rollout: ALTER TABLE fundraising_pledges ADD COLUMN payment_clicked_at INTEGER;
 const paymentClickDate=new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
 const paymentClickLabel=at=>at?paymentClickDate.format(at)+' IST':'Not clicked on payment link';
@@ -41,7 +41,7 @@ function pledgeForm(c, own, notice){
     <fieldset class="giving-choice"><legend>Recognition</legend><div class="giving-choice-options"><label><input type="radio" name="recognition" value="credit"${credit?' checked':''}> I’m happy to be credited by name</label>
     <label><input type="radio" name="recognition" value="anonymous"${credit?'':' checked'}> Keep my pledge anonymous to classmates</label></div></fieldset>
     <p class="giving-privacy">Fundraising admins can see your name and pledge amount. Sujay and Champi will use these details to follow up.</p>
-    <div class="giving-pledge-actions"><button name="action" value="save">${own?'Update pledge':'Save pledge'}</button>${own?`<a class="cta giving-donate" href="${c.paymentUrl}" target="_blank" rel="noopener noreferrer">Donate</a>`:''}</div>
+    <div class="giving-pledge-actions"><button name="action" value="save">${own?'Update pledge':'Save pledge'}</button>${own?`<a class="cta giving-donate" href="${paymentPath(c)}" target="_blank" rel="noopener noreferrer">Donate</a>`:''}</div>
     </form>
     ${own?`<details class="giving-withdraw"><summary>Withdraw pledge</summary><form action="/fundraising/pledge" method="post">${hidden('cause',c.id)}${hidden('revision',own.revision)}<button name="action" value="withdraw">Confirm withdrawal</button></form></details>`:''}
     </div>`;
@@ -50,7 +50,7 @@ export function fundraisingPage({totals,own,admin,notice,noticeCause,adminRows=[
   const alerts={withdrawn:'Your pledge was withdrawn.',stale:'This pledge changed since you opened the page. Review the current details below and try again.',invalid:'Enter a positive whole-rupee amount and choose a recognition option.'};
   function pledgeNotice(c){
     if(noticeCause!==c.id)return null;
-    if(notice==='saved'&&own[c.id])return `Thank you for pledging to ${c.name}. <a class="cta giving-donate-confirm" href="${c.paymentUrl}" target="_blank" rel="noopener noreferrer" aria-label="Complete your payment for ${c.name} (opens in a new tab)">Complete your payment <span aria-hidden="true">↗</span></a>`;
+    if(notice==='saved'&&own[c.id])return `Thank you for pledging to ${c.name}. <a class="cta giving-donate-confirm" href="${paymentPath(c)}" target="_blank" rel="noopener noreferrer" aria-label="Complete your payment for ${c.name} (opens in a new tab)">Complete your payment <span aria-hidden="true">↗</span></a>`;
     return Object.hasOwn(alerts,notice)?alerts[notice]:null;
   }
   return `<div class="giving-page"><header class="giving-hero"><p class="giving-label">IIMA Class of 2006</p><h1>Let’s give back together</h1><p class="giving-intro">Pick a cause you care about. A pledge of any size is welcome.</p>
@@ -60,7 +60,7 @@ export function fundraisingPage({totals,own,admin,notice,noticeCause,adminRows=[
     ${i===1?'<p class="giving-image-credit">Photo: Sharanya Earth Foundation</p>':''}
     <div class="giving-cause-grid"><div class="giving-story"><p class="giving-label">${c.name}</p><h2 id="giving-${c.id}">${c.title}</h2><p>${c.description}</p>
     ${i===0?`<p class="giving-aside"><strong>Our 20-year reunion gift.</strong> We’re aiming to raise ₹1 crore for IIMA. Record your pledge here, then donate through the PGP 2006 campaign on the Endowment Fund website.</p>
-    <p><a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://endowment.iima.ac.in/role-of-endowment/">About the Endowment Fund</a> · <a class="giving-source" target="_blank" rel="noopener noreferrer" href="${c.paymentUrl}">View the PGP 2006 donation drive</a></p>`:
+    <p><a class="giving-source" target="_blank" rel="noopener noreferrer" href="https://endowment.iima.ac.in/role-of-endowment/">About the Endowment Fund</a> · <a class="giving-source" target="_blank" rel="noopener noreferrer" href="${paymentPath(c)}">View the PGP 2006 donation drive</a></p>`:
     `<p>The sanctuary gives injured, disabled and elderly animals a place to recover or receive long-term care. Sharanya also works to restore native biodiversity and maintain a seed bank.</p>
     <p class="giving-aside"><strong>What our pledge would support:</strong> a proposed animal prosthetics lab to help animals that have lost limbs regain mobility. The committee estimates ₹20–25 lakh for setup and the first several months of operation.</p>
     <figure class="giving-story-photo">
@@ -80,10 +80,10 @@ function fundraisingAdminPanel(rows){
   <div class="giving-admin-head"><div><h2 id="fundraising-admin-title">Fundraising admin</h2><p>Sujay and Champi coordinate pledge follow-up.</p></div>
   ${followUpLink}
   <a class="cta giving-export" href="/fundraising/admin/pledges.xlsx">Download Excel</a></div>
-  ${causes.map(c=>{const entries=rows.filter(row=>row.cause===c.id);return `<section class="giving-admin" aria-label="${c.name} pledges"><h2>${c.name}</h2><p>${entries.length} ${entries.length===1?'pledge':'pledges'} · ${rupees(entries.reduce((sum,row)=>sum+row.amount,0))} pledged</p>${c.id==='sharanya'?'<p class="giving-click-summary"><strong>'+entries.filter(row=>row.payment_clicked_at).length+' of '+entries.length+' clicked the payment link.</strong> A click doesn’t confirm payment.</p>':''}
+  ${causes.map(c=>{const entries=rows.filter(row=>row.cause===c.id);return `<section class="giving-admin" aria-label="${c.name} pledges"><h2>${c.name}</h2><p>${entries.length} ${entries.length===1?'pledge':'pledges'} · ${rupees(entries.reduce((sum,row)=>sum+row.amount,0))} pledged</p><p class="giving-click-summary"><strong>${entries.filter(row=>row.payment_clicked_at).length} of ${entries.length} clicked the payment link.</strong> A click doesn’t confirm payment.</p>
   ${entries.length?`<ul>${entries.map(row=>`<li><div><strong><a href="/people/${row.member}">${e(row.name)}</a></strong><span>${e(row.email||'No email on file')}</span></div>
     <div><strong>${rupees(row.amount)}</strong><span>${row.recognition==='credit'?'May be credited':'Anonymous to classmates'}</span></div>
-    ${c.id==='sharanya'?'<div class="giving-click-status"><strong>'+(row.payment_clicked_at?'Clicked on payment link':'Not clicked on payment link')+'</strong>'+(row.payment_clicked_at?'<span>Last click: '+e(paymentClickLabel(row.payment_clicked_at))+'</span>':'')+'</div>':''}</li>`).join('')}</ul>`:'<p>No pledges yet.</p>'}</section>`;}).join('')}</section>`;
+    <div class="giving-click-status"><strong>${row.payment_clicked_at?'Clicked on payment link':'Not clicked on payment link'}</strong>${row.payment_clicked_at?`<span>Last click: ${e(paymentClickLabel(row.payment_clicked_at))}</span>`:''}</div></li>`).join('')}</ul>`:'<p>No pledges yet.</p>'}</section>`;}).join('')}</section>`;
 }
 export async function fundraisingRoute({req,u,member,one,all,show,redirect,missing}){
   if(!member?.id)return missing();
@@ -96,7 +96,8 @@ export async function fundraisingRoute({req,u,member,one,all,show,redirect,missi
       headers:{'Content-Type':'image/webp','Cache-Control':'private, no-store'}
     });
   }
-  if(path==='/fundraising/sharanya/payment'){
+  const paymentCause=causes.find(c=>path===paymentPath(c));
+  if(paymentCause){
     if(req.method!=='GET')return missing();
     const {headers}=req;
     const mode=headers.get('Sec-Fetch-Mode');
@@ -105,10 +106,10 @@ export async function fundraisingRoute({req,u,member,one,all,show,redirect,missi
     const activated=!/prefetch|prerender/i.test(purpose)&&(!site||site==='same-origin')&&(!mode||(mode==='navigate'&&headers.get('Sec-Fetch-User')==='?1'));
     if(activated){
       try { await one(`UPDATE fundraising_pledges SET payment_clicked_at=MAX(COALESCE(payment_clicked_at,0),?)
-        WHERE member=? AND cause='sharanya' RETURNING member`,Date.now(),me); }
-      catch { console.error('Could not record Sharanya payment link click'); }
+        WHERE member=? AND cause=? RETURNING member`,Date.now(),me,paymentCause.id); }
+      catch { console.error('Could not record payment link click for',paymentCause.id); }
     }
-    return redirect(sharanyaDonationUrl,{'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
+    return redirect(paymentCause.paymentUrl,{'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
   }
   const adminRows=()=>all(`SELECT p.member,p.cause,p.amount,p.recognition,p.payment_clicked_at,r.name,c.email
       FROM fundraising_pledges p JOIN roster r ON r.id=p.member
@@ -124,9 +125,9 @@ export async function fundraisingRoute({req,u,member,one,all,show,redirect,missi
     if(post||!admin)return missing();
     const rows=await all(`SELECT r.name,p.cause,p.amount,p.recognition,p.payment_clicked_at
       FROM fundraising_pledges p JOIN roster r ON r.id=p.member ORDER BY p.cause,r.name,p.member`);
-    const workbook=pledgeWorkbook([['Donor','Cause','Pledged amount (INR)','Recognition','Sharanya payment link last clicked (IST)'],
+    const workbook=pledgeWorkbook([['Donor','Cause','Pledged amount (INR)','Recognition','Payment link last clicked (IST)'],
       ...rows.map(row=>[row.name,causes.find(c=>c.id===row.cause)?.name,row.amount,row.recognition==='credit'?'May be credited':'Anonymous to classmates',
-        row.cause==='sharanya'?paymentClickLabel(row.payment_clicked_at):''])]);
+        paymentClickLabel(row.payment_clicked_at)])]);
     return new Response(workbook,{headers:{
       'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition':'attachment; filename="section-dhoom-pledges.xlsx"',

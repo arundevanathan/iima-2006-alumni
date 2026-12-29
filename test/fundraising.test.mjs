@@ -81,7 +81,7 @@ test('signed-in members can pledge both causes, edit and withdraw; amounts sum p
 });
 test('IIMA links to the PGP 2006 drive after saving and on return visits, separately from Sharanya',async()=>{
   const {call,ordinary}=await setup();
-  const campaign='https://endowment.iima.ac.in/donation-campaigns/pgp-2006/';
+  const campaign='/fundraising/iima/payment';
   const saved=await call('/fundraising/pledge',ordinary,values());
   const confirmation=await body(await call(location(saved),ordinary));
   assert.ok(confirmation.includes(`class="cta giving-donate-confirm" href="${campaign}"`));
@@ -92,6 +92,34 @@ test('IIMA links to the PGP 2006 drive after saving and on return visits, separa
   assert.ok(page.includes(`class="cta giving-donate" href="${campaign}"`));
   assert.ok(page.includes('class="cta giving-donate" href="/fundraising/sharanya/payment"'));
   assert.doesNotMatch(page,/class="cta giving-donate-confirm"/);
+});
+test('payment redirects update only the signed-in donor’s matching pledge and report each cause separately',async()=>{
+  const {call,ordinary,owner,sqlite}=await setup();
+  const path='/fundraising/iima/payment';
+  const clicks=()=>sqlite.prepare('SELECT payment_clicked_at FROM fundraising_pledges ORDER BY member,cause').all().map(r=>r.payment_clicked_at);
+  for(const cookie of [ordinary,owner]){
+    for(const cause of ['iima','sharanya'])await call('/fundraising/pledge',cookie,values({cause}));
+  }
+  assert.equal((await call(path,ordinary,{})).status,404);
+  assert.equal((await call('/fundraising/other/payment',ordinary)).status,404);
+  await call(path,ordinary,null,{'Sec-Purpose':'prefetch'});
+  await call(path,ordinary,null,{'Sec-Fetch-Site':'cross-site'});
+  assert.deepEqual(clicks(),[null,null,null,null]);
+  const res=await call(path,ordinary,null,{'Sec-Fetch-Site':'same-origin','Sec-Fetch-Mode':'navigate','Sec-Fetch-User':'?1'});
+  assert.equal(location(res),'https://endowment.iima.ac.in/donation-campaigns/pgp-2006/');
+  assert.match(res.headers.get('Cache-Control'),/no-store/);
+  const [first]=clicks();
+  assert.ok(first>0);
+  assert.deepEqual(clicks(),[first,null,null,null]);
+  const admin=await body(await call('/fundraising/admin',owner));
+  assert.match(admin,/IIM Ahmedabad pledges[^]*?1 of 2 clicked the payment link[^]*?Last click: [^<]+ IST/);
+  assert.match(admin,/Sharanya Earth Foundation pledges[^]*?0 of 2 clicked the payment link/);
+  const sheet=Buffer.from(await (await call('/fundraising/admin/pledges.xlsx',owner)).arrayBuffer()).toString('utf8');
+  assert.match(sheet,/Payment link last clicked \(IST\)/);
+  assert.equal((sheet.match(/ IST<\/t>/g)||[]).length,1);
+  assert.equal(location(await call('/fundraising/sharanya/payment',owner)),'https://sharanyaearth.org/join-us/');
+  assert.deepEqual(clicks().slice(0,3),[first,null,null]);
+  assert.ok(clicks()[3]>0);
 });
 test('invalid or cross-origin pledges cannot enter production data',async()=>{
   const {call,owner,env,sqlite}=await setup();
@@ -112,7 +140,7 @@ test('header shows pledge progress by cause; IIMA explains the Endowment Fund wi
   const html=await body(first);
   assert.match(html,/<header class="giving-hero">(?:(?!<\/header>)[\s\S])*class="giving-meters"(?:(?!<\/header>)[\s\S])*₹1 crore target(?:(?!<\/header>)[\s\S])*₹25 lakh target/);
   assert.match(html,/collective commitment of ₹100 crore/);
-  assert.ok(html.includes('href="https://endowment.iima.ac.in/donation-campaigns/pgp-2006/">View the PGP 2006 donation drive</a>'));
+  assert.ok(html.includes('href="/fundraising/iima/payment">View the PGP 2006 donation drive</a>'));
   assert.doesNotMatch(html,/pgp-2001/);
   const sources=[...html.matchAll(/<a class="giving-source"[^>]*>/g)].map(m=>m[0]);
   assert.equal(sources.length,4);
