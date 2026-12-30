@@ -5,7 +5,7 @@ import { refreshGalaxy } from './galaxy.mjs';
 import { cleanPhoto } from './image-orientation.mjs';
 import { detect as detectOrientation } from './orientation-admin.mjs';
 import { memoryVideos, savePoster, videoSchema } from './memory-video.mjs';
-import { removeCrowdPhotos, removedCrowdPhotos } from './crowd-photos.mjs';
+import { removedCrowdPhotos } from './crowd-photos.mjs';
 
 export const FACE_BAR = 0.35;
 export const FACE_MODEL = 'buffalo_l/w600k_r50';
@@ -855,10 +855,6 @@ export async function finishRun(env) {
     AND EXISTS(SELECT 1 FROM face_refs r WHERE r.member=f.member) ORDER BY f.member LIMIT ?`, Date.now() - REMATCH_WINDOW_MS, REMATCH_MAX);
   await rematchMembers(env, recent.map(r => r.member));
   await summarise(env);
-  // Only while everyone on the roster is being tagged: otherwise an untagged crowd may be full of batchmates.
-  if (faceMode(env) === 'on' && faceMode2006(env) === 'on' && await wide2006(env)) {
-    try { await removeCrowdPhotos(db, POST_VISIBLE); } catch (error) { console.error('crowd photos', error?.message); }
-  }
   await refreshGalaxy(env);   // new tags change who is in photos with whom; never throws
 }
 
