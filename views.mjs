@@ -395,15 +395,13 @@ export const page={
   memoryCards, memoryTags, cardTags,
   // The whole album is one page, however many photos; the browser fetches each small picture as it scrolls into view.
   officialPics(days,day){
-    const sum=key=>days.reduce((n,d)=>n+d[key].length,0), count=(n,word)=>`${n.toLocaleString('en-IN')} ${word}${n===1?'':'s'}`;
-    const photosTotal=sum('photos'), videosTotal=sum('videos');
+    const sum=key=>days.reduce((n,d)=>n+d[key].length,0), total=sum('photos')+sum('videos');
     if(!days.length)return '<p>The official pictures are on their way.</p>';
     const named=days.filter(d=>d.day), chosen=named.some(d=>d.day===day)?day:0, shown=chosen?named.filter(d=>d.day===chosen):days;
     const tab=(d,label,n)=>`<a href="/official-pics${d?'?day='+d:''}"${d===chosen?' aria-current="page"':''}>${label} <span>${n.toLocaleString('en-IN')}</span></a>`;
     let at=0;
     const tile=photo=>{const media='post/'+photo.id;at++;return `<a data-album-photo href="/media/${media}" data-memory-href="/posts/${e(photo.post)}#photo-post-${photo.id}"><img src="${mediaSrc(media,256)}" srcset="${mediaSet(media,[256,480])}" sizes="(max-width: 640px) 32vw, 220px" alt="Official photo ${at}" loading="${at<=12?'eager':'lazy'}" decoding="async"></a>`;};
-    return `<p>Every picture from the reunion’s official photographer: ${count(photosTotal,'photo')}${videosTotal?' and '+count(videosTotal,'video'):''}. Tap one to see it large.</p>
-      ${named.length>1?`<nav class="official-days" aria-label="Choose a day">${tab(0,'All days',photosTotal+videosTotal)}${named.map(d=>tab(d.day,'Day '+d.day,d.photos.length+d.videos.length)).join('')}</nav>`:''}
+    return `${named.length>1?`<nav class="official-days" aria-label="Choose a day">${tab(0,'All days',total)}${named.map(d=>tab(d.day,'Day '+d.day,d.photos.length+d.videos.length)).join('')}</nav>`:''}
       ${shown.map(d=>`<section aria-label="${d.day?'Day '+d.day:'More pictures'}"><h2>${d.day?'Day '+d.day:'More pictures'}</h2>
         ${d.videos.length?`<div class="official-videos">${d.videos.map(v=>`<figure>${memoryVideo(v)}<figcaption><a href="/posts/${e(v.post)}#photo-video-${e(v.id)}">Tags and comments</a></figcaption></figure>`).join('')}</div>`:''}
         ${d.photos.length?`<div class="official-grid">${d.photos.map(tile).join('')}</div>`:''}</section>`).join('')}

@@ -34,7 +34,8 @@ test('days and parts are in order, photos in album order, and only the official 
   const order = [one, ten, two].flatMap(a => [...a.photos].reverse());
   const html = await w.get('/official-pics');
   assert.deepEqual(shown(html), order);
-  assert.match(html, /6 photos/);
+  assert.match(html, /All days <span>6</);
+  assert.doesNotMatch(html, /Every picture|Tap one/);
   assert.match(html, new RegExp(`data-memory-href="/posts/${one.post}#photo-post-${one.photos[1]}"`));
   assert.deepEqual(shown(await w.get('/official-pics?day=2')), [...two.photos].reverse());
   assert.equal(shown(await w.get('/official-pics?day=9')).length, 6);
@@ -51,7 +52,6 @@ test('there is no 300 limit: every photo of every part is in the one album', asy
   const w = world(); w.album('Day 1 · Part 1', 300); w.album('Day 1 · Part 2', 300); w.album('Day 2 · Part 1', 30);
   const html = await w.get('/official-pics');
   assert.equal(new Set(shown(html)).size, 630);
-  assert.match(html, /630 photos/);
 });
 
 test('Home, Memories, the topic page and the gallery show one card for the whole album', async () => {
