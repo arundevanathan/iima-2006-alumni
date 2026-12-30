@@ -326,22 +326,13 @@ disappear from the site but nothing is lost.
 
 ## Untagged crowd photos
 
-On 28 Dec 2026 Hari asked that photos showing a lot of people with nobody tagged be deleted, in every tagging pass. At
-the end of each run's finish job, once new faces have been matched, `crowd-photos.mjs` takes off photos with 10 or more
-faces (`CROWD_FACES`) and no person tag. They are hidden the way the album editor hides a photo
-(`removed_album_photos`); the file, faces and any tags stay. The uploader is not told.
+From 28 to 30 Dec 2026 the face batch hid photos with 10 or more faces and nobody tagged. Hari had the rule removed on
+30 Dec 2026 because it also hid group shots; no photo is hidden this way any more.
 
-- **Not taken off:** photos whose face scan is waiting, failed or skipped; photos with a face match of any kind,
-  including one refused with "Not me"; a memory's only photo; imported albums (`posts.origin`); photos a Literary Desk
-  story uses; and anything marked `kept` in `crowd_photos`.
-- **Only while tagging is fully on.** With `FACE_TAGGING` or `FACE_TAGGING_2006` off or in shadow nothing is taken off,
-  because untagged photos may then be full of batchmates.
-- **It cannot tell a posed group from an audience.** Look through `/admin/faces`, "Untagged crowd photos taken off", now
-  and then; **Put back** returns a photo to its album and marks it `kept`, so it is never taken off again.
-- **Turning it on:** run `migrations/0047_crowd_photos.sql`. Until then nothing happens. To protect photos beforehand,
-  insert them into `crowd_photos` with state `kept`.
-- **To undo everything:** `DELETE FROM removed_album_photos WHERE photo IN (SELECT photo FROM crowd_photos WHERE
-  state='removed'); UPDATE crowd_photos SET state='kept' WHERE state='removed';`
+Photos it hid stay hidden (`removed_album_photos`) and are listed in `crowd_photos` with state `removed`. An admin sees
+them at `/admin/faces`, "Untagged crowd photos taken off"; **Put back** returns one to its album. To put all of them back:
+`DELETE FROM removed_album_photos WHERE photo IN (SELECT photo FROM crowd_photos WHERE state='removed'); UPDATE
+crowd_photos SET state='kept' WHERE state='removed';`
 
 ## Duplicate uploads
 
