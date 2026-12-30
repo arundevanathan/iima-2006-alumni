@@ -278,6 +278,19 @@ responsibility for that question. The models are downloaded when the image is bu
 photos are only scanned locally if you copy the two queue blocks from `wrangler.toml` into it. Tests:
 `cd face-service && python3 -m unittest` (add `FACE_MODELS=…` to include the model check).
 
+## Official pictures
+
+`/official-pics` (under **More**) is one big album of everything from the reunion's official photographer, by day, with no
+limit on photos or videos. A memory still holds at most 300 photos and 10 videos, so the set is stored as many memories
+("Day 1 · Part 3"): those shared by roster member 88 under the topic `reunion-official-pictures`. Nothing else is stored,
+so new parts appear by themselves, and photos hidden or removed from a part leave the album too. The day is read from
+"Day 1" in a part's title, or in the text of a memory without one.
+
+Home, Memories, the topic page and the gallery show the set as one card with the total, which opens `/official-pics`. The
+card is the first part, so likes and comments on it belong to that part. Tags and comments on a photo are on its part's
+page, and "Photos of you" works as for any album. Other members' memories under the topic are shown as usual.
+Code: `official-pics.mjs`.
+
 ## Videos
 
 A memory can hold up to 10 videos (MP4 or MOV, up to 50 MB each) beside its text and photos; Hari set both limits on 28 Dec

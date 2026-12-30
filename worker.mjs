@@ -29,6 +29,7 @@ import {candidateSQL,wallCoverage,wallDetails,wallLayouts,wallSize} from './memo
 import {downloadWall,photoType} from './memory-wall-download.mjs';
 import {galleryParts,galleryZip} from './gallery-download.mjs';
 import {transitionOf} from './transitions.mjs';
+import {OFFICIAL_AUTHOR, asOfficialAlbum, officialAlbum, officialCard} from './official-pics.mjs';
 import {isMemorial, loadTribute, memorialPhotos} from './memorial.mjs';
 import { render, signIn, page, form, field, escape, whatsappRequirements, whatsappUnlock, reunionCatchups, siteCSS, siteCSSVersion } from './views.mjs';
 import { fonts } from './fonts.mjs';
@@ -172,7 +173,7 @@ export default {
         const html = (await response.text()).replace('<html lang="en" data-theme="dark"','<html lang="en" data-theme="light"');
         response = new Response(html,{status:response.status,headers:response.headers});
       }
-      const acceptedPage=/^\/(?:$|signin$|memories$|people(?:\/\d+(?:\/transition)?)?$|reunion$|gallery$|photos-of-you$|transition$|galaxy(?:\/\d+)?$|topics(?:\/[\w-]+)?$|posts\/[\w-]+$|notifications$|compose$|wa\/(?:batch)?$)/;
+      const acceptedPage=/^\/(?:$|signin$|memories$|people(?:\/\d+(?:\/transition)?)?$|reunion$|gallery$|photos-of-you$|official-pics$|transition$|galaxy(?:\/\d+)?$|topics(?:\/[\w-]+)?$|posts\/[\w-]+$|notifications$|compose$|wa\/(?:batch)?$)/;
       const automated=/bot|crawler|spider|preview|whatsapp|facebookexternalhit/i.test(request.headers.get('User-Agent')||'');
       const intent=(request.headers.get('Sec-Purpose')||'')+' '+(request.headers.get('Purpose')||'');
       if(request.method==='GET' && response.ok && acceptedPage.test(path) &&
@@ -715,7 +716,8 @@ async function route(req, env, record, setViewer, ctx) {
     }
     return all(`${query} WHERE ${postVisible} AND (${where}) ORDER BY ${order} LIMIT ?`,me,me,+pilot,...args,size);
   }
-  const profileMemories=key=>posts(`p.author=? OR EXISTS(SELECT 1 FROM (SELECT ? AS id) subject_ref WHERE ${aboutPerson('subject_ref.id')} AND NOT EXISTS(SELECT 1 FROM muted_subjects m WHERE m.post=p.id)) OR EXISTS(SELECT 1 FROM tags t WHERE t.post=p.id AND t.member=? AND t.status='accepted') OR (EXISTS(SELECT 1 FROM active_photo_tags pt WHERE pt.post=p.id AND pt.kind='person' AND CAST(pt.target AS INTEGER)=?) AND NOT EXISTS(SELECT 1 FROM muted_subjects m WHERE m.post=p.id))`,[key,key,key,key],100,'p.created DESC,p.id DESC',key);
+  const profilePosts=key=>posts(`p.author=? OR EXISTS(SELECT 1 FROM (SELECT ? AS id) subject_ref WHERE ${aboutPerson('subject_ref.id')} AND NOT EXISTS(SELECT 1 FROM muted_subjects m WHERE m.post=p.id)) OR EXISTS(SELECT 1 FROM tags t WHERE t.post=p.id AND t.member=? AND t.status='accepted') OR (EXISTS(SELECT 1 FROM active_photo_tags pt WHERE pt.post=p.id AND pt.kind='person' AND CAST(pt.target AS INTEGER)=?) AND NOT EXISTS(SELECT 1 FROM muted_subjects m WHERE m.post=p.id))`,[key,key,key,key],100,'p.created DESC,p.id DESC',key);
+  const profileMemories=async key=>key===OFFICIAL_AUTHOR?asOfficialAlbum(await profilePosts(key),await official()):profilePosts(key);
   async function gallery(person) {
     const seed = `SELECT 'seed/'||s.roster_id AS media,r.name AS caption,'/people/'||r.id AS source,s.portrait_key AS object_key
       FROM profile_seeds s JOIN roster r ON r.id=s.roster_id WHERE ${visibleSeed} AND s.portrait_key IS NOT NULL AND (? IS NULL OR r.id=?)`;
@@ -771,18 +773,22 @@ async function route(req, env, record, setViewer, ctx) {
       WHERE p.id=? AND ${postVisible} ORDER BY ph.object_key LIMIT 1 OFFSET ?`,bits[1],Number(bits[2])-1);
     return servePhoto(env,row,req,false,ctx);
   }
+  // The official pictures are many memories shown as one album: lists leave out all but one (official-pics.mjs).
+  const notRest = 'p.id NOT IN (SELECT value FROM json_each(?))';
+  const official = async () => officialCard(all,postVisible,await memoryVideos(db));
   async function feed(size, q='') {
+    const card = await official();
     const before = Number(u.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
     const cursor = u.searchParams.get('cursor') || '';
     const rows = await posts(`(p.created<? OR (p.created=? AND p.id<?))
       AND NOT EXISTS(SELECT 1 FROM roster memorial WHERE lower(trim(memorial.name))='sachin kumar suman'
-        AND ${aboutPerson('memorial.id')} AND NOT EXISTS(SELECT 1 FROM muted_subjects ms WHERE ms.post=p.id)) ${q?`AND ${memorySearchPredicate()}`:''}`,
-      [before,before,cursor,...(q?memorySearchArgs(q):[])],size+1,'p.created DESC,p.id DESC');
+        AND ${aboutPerson('memorial.id')} AND NOT EXISTS(SELECT 1 FROM muted_subjects ms WHERE ms.post=p.id)) ${q?`AND ${memorySearchPredicate()}`:''} AND ${notRest}`,
+      [before,before,cursor,...(q?memorySearchArgs(q):[]),JSON.stringify(card.rest)],size+1,'p.created DESC,p.id DESC');
     const more = rows.length>size;
     if (more) rows.pop();
     const last=rows.at(-1);
     const next = more ? '/memories?before='+last.created+'&cursor='+encode(last.id)+(q?'&q='+encode(q):'') : '';
-    return {rows,next};
+    return {rows:asOfficialAlbum(rows,card),next};
   }
   // "Looking forward to meeting": tolerant of a database where migration 0014 has not run yet.
   const meetLimit = 60;
@@ -1423,6 +1429,7 @@ async function route(req, env, record, setViewer, ctx) {
       uploaded:u.searchParams.get('uploaded')==='1',catchupAvailable:!!meet.available,picked}));
   }
   if (path==='/photos-of-you.zip' && !post) return await faceSchema(db)&&await galleryZip(env,me,Number(u.searchParams.get('part')||1))||missing();
+  if (path==='/official-pics' && !post) return show('Official pictures',page.officialPics(await officialAlbum(all,postVisible,await memoryVideos(db)),Number(u.searchParams.get('day'))||0));
   if (path==='/photos-of-you' && !post) {
     if (!await faceSchema(db)) return missing();
     const [gallery,transition]=await Promise.all([photosOfYou(db,me),transitionOf(env.MEDIA,me)]);
@@ -1535,7 +1542,8 @@ async function route(req, env, record, setViewer, ctx) {
   if (path==='/gallery') {
     const personId = u.searchParams.has('person') ? Number(u.searchParams.get('person')) : null;
     if(personId!==null&&(!Number.isSafeInteger(personId)||personId<1))return invalid('Choose a classmate.');
-    const [photos,memories]=await Promise.all([gallery(personId),personId===null?posts('1',[],100):profileMemories(personId)]);
+    const card=personId===null&&await official();
+    const [photos,memories]=await Promise.all([gallery(personId),card?posts(notRest,[JSON.stringify(card.rest)],100).then(rows=>asOfficialAlbum(rows,card)):profileMemories(personId)]);
     return show('Gallery',page.gallery(photos.filter(photo=>!photo.source.startsWith('/posts/')),memories,personId));
   }
   if (path==='/topics') {
@@ -1549,7 +1557,8 @@ async function route(req, env, record, setViewer, ctx) {
     const row = await one('SELECT * FROM topics WHERE id=?',topic[1]);
     if (row?.redirect) return redirect('/topics/'+row.redirect);
     if (!row || row.hidden) return missing();
-    return show(row.title,page.topic(row,await posts(`EXISTS(SELECT 1 FROM (SELECT ? AS id) topic_ref WHERE ${aboutTopic('topic_ref.id')})`,[row.id])));
+    const card = await official();
+    return show(row.title,page.topic(row,asOfficialAlbum(await posts(`EXISTS(SELECT 1 FROM (SELECT ? AS id) topic_ref WHERE ${aboutTopic('topic_ref.id')}) AND ${notRest}`,[row.id,JSON.stringify(card.rest)]),card)));
   }
   if (path==='/compose/check' && post) {
     const f=await data(), ids=f.getAll('photoId').map(String), key=str(f,'id',50);

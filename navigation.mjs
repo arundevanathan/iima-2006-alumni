@@ -1,7 +1,7 @@
 // Shared navigation shell for the alumni site and WhatsApp pages.
 // Reunion, Spotlight Us, POTY Awards, T-NITE Wars and Time Capsule are left out on purpose; their pages still work.
 const destinations=({fundraising=false}={})=>[['/','Home'],...(fundraising?[['/fundraising','Giving Back']]:[]),['/memories','Memories'],['/people','Classmates']];
-const secondaryFor=({galaxy=false,events=false}={})=>[...(events?.host?[['/reunion/review','Organiser review']]:[]),['/photos-of-you','Photos of you'],...(galaxy?[['/galaxy','Who did I hang with?']]:[]),['/remembering-sachin','In Memoriam · Sachin'],['/wa/','WhatsApp Insights']];
+const secondaryFor=({galaxy=false,events=false}={})=>[...(events?.host?[['/reunion/review','Organiser review']]:[]),['/official-pics','Official pictures'],['/photos-of-you','Photos of you'],...(galaxy?[['/galaxy','Who did I hang with?']]:[]),['/remembering-sachin','In Memoriam · Sachin'],['/wa/','WhatsApp Insights']];
 const paths={Home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z','Giving Back':'M12 21 4 13a5 5 0 0 1 8-6 5 5 0 0 1 8 6z',Memories:'M3 4h18v16H3z M3 16l6-6 5 5 3-3 4 4 M16 8h.1',Classmates:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-4-4 M16 3a4 4 0 0 1 0 8',More:'M3 6h18 M3 12h18 M3 18h18'};
 const icon=label=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[label]}"/></svg>`;
 const featured=({lsd=false}={})=>lsd?[['/lsd','LSD']]:[];
