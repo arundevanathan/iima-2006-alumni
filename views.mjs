@@ -142,7 +142,7 @@ export function profileMemoryRows(rows,person){
 const videoTypes=',video/mp4,video/quicktime,.mp4,.mov,.m4v', videoLimits=` and ${VIDEOS_PER_MEMORY} videos (MP4 or MOV, up to ${VIDEO_LIMIT_MB} MB each)`;
 const videosOf=post=>JSON.parse(post.videos||'[]');
 const memoryVideo=(video,preload='none')=>
-  `<video class="memory-video" controls playsinline preload="${preload}"${video.poster?` poster="${mediaSrc('video/'+video.id,768)}"`:''} aria-label="${e(video.label)}" src="/media/video/${encodeURIComponent(video.id)}">Your browser does not support video playback.</video>`;
+  `<video class="memory-video" controls playsinline preload="${preload}"${video.poster?` poster="${mediaSrc('video/'+video.id,768)}"`:''} aria-label="${e(video.label)}" src="/media/video/${encodeURIComponent(video.id)}">${video.captions?`<track kind="captions" label="Captions" srclang="${e(video.captions)}" src="/media/video/${encodeURIComponent(video.id)}?captions">`:''}Your browser does not support video playback.</video>`;
 
 const memoryCards = (rows,priority=false) => rows.map((post,index)=>{
   const photos=JSON.parse(post.collage_photos||'[]');

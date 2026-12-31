@@ -7,6 +7,13 @@ export const socialScript = String.raw`
   ${videoScript}
   ${photoScript}
   offerAllPhotos(document);
+  // Captions are on when a video is first played; the player's own button turns them off. They are only fetched then,
+  // so a page of many videos stays light.
+  document.addEventListener('play',event=>{
+    const video=event.target,track=video.textTracks&&video.textTracks[0];
+    if(!track||video.dataset.captioned)return;
+    video.dataset.captioned='1';track.mode='showing';
+  },true);
   // One request helper for the site's JavaScript: a deadline, a JSON check (an expired session returns
   // the sign-in page instead) and a readable message. Nothing is retried automatically: an aborted
   // request does not prove a write failed, so mutations leave the retry to the person.

@@ -324,6 +324,11 @@ Several videos in a memory need `migrations/0048_more_memory_videos.sql`, run th
 table. Without it a memory can hold one video. If the code is ever reverted, keep the table: second and later videos
 disappear from the site but nothing is lost.
 
+**Captions.** A video with a row in `video_captions` gets a captions button in the player; captions are on when it is first
+played. The words are a WebVTT file in R2 (`captions/<uuid>.vtt`), served at `/media/video/<id>?captions` to whoever may see
+the video. To correct them, put a new file at the same key; to remove them, delete the row. The Worker makes no captions:
+those of the official reunion videos were made on Hari's Mac. Run `migrations/0049_video_captions.sql` first.
+
 ## Untagged crowd photos
 
 From 28 to 30 Dec 2026 the face batch hid photos with 10 or more faces and nobody tagged. Hari had the rule removed on

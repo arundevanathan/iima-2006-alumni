@@ -58,12 +58,31 @@ export async function moreVideosSchema(db) {
   return true;
 }
 
+// The same for migration 0049. Without it no video has captions.
+const readyCaptions = new WeakSet();
+export async function captionsSchema(db) {
+  if (readyCaptions.has(db)) return true;
+  try { await q(db, 'SELECT video FROM video_captions LIMIT 0').all(); } catch { return false; }
+  readyCaptions.add(db);
+  return true;
+}
+
+// The captions of a video, for its on/off button. The caller has checked that the reader may see the video.
+export async function serveCaptions(db, bucket, id) {
+  const row = await captionsSchema(db) && await q(db, 'SELECT object_key FROM video_captions WHERE video=?', id).first();
+  const file = row && await bucket.get(row.object_key);
+  return file ? new Response(file.body, {headers: {'Content-Type': 'text/vtt; charset=utf-8', 'Cache-Control': 'private, no-cache',
+    'X-Content-Type-Options': 'nosniff', 'Vary': 'Cookie'}}) : new Response(null, {status: 404, headers: {'Cache-Control': 'private, no-store'}});
+}
+
 // Every video in a memory as a table to select from: id (its media id is 'video/'||id), post, position, object_key,
-// byte_length, label and poster. The first video's id is the memory's own. "where" narrows both halves, by v.post.
+// byte_length, label, poster and captions (their language, or null). The first video's id is the memory's own. "where" narrows both halves, by v.post.
 export async function memoryVideos(db, where = '') {
   const poster = await videoSchema(db) ? '(SELECT s.object_key FROM memory_video_posters s WHERE s.post=v.post)' : 'NULL';
-  return `(SELECT v.post AS id,v.post,0 AS position,v.object_key,v.byte_length,v.label,${poster} AS poster FROM memory_videos v ${where}${
-    await moreVideosSchema(db) ? ` UNION ALL SELECT v.id,v.post,v.position,v.object_key,v.byte_length,v.label,v.poster FROM memory_more_videos v ${where}` : ''})`;
+  const captioned = await captionsSchema(db);
+  const captions = id => captioned ? `(SELECT c.language FROM video_captions c WHERE c.video=${id})` : 'NULL';
+  return `(SELECT v.post AS id,v.post,0 AS position,v.object_key,v.byte_length,v.label,${poster} AS poster,${captions('v.post')} AS captions FROM memory_videos v ${where}${
+    await moreVideosSchema(db) ? ` UNION ALL SELECT v.id,v.post,v.position,v.object_key,v.byte_length,v.label,v.poster,${captions('v.id')} FROM memory_more_videos v ${where}` : ''})`;
 }
 
 // Keep the still for a video, by its id.
