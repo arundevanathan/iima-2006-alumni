@@ -8,7 +8,7 @@ import {spotlightRoute,topicName} from './spotlight.mjs';
 import {winnersBanner} from './winners-banner.mjs';
 import {fundraisingListed,fundraisingRoute,fundraisingTeaser} from './fundraising.mjs';
 import {memorySearchPredicate,memorySearchArgs} from './memory-search.mjs';
-import {serveMemoryVideo,videoUploadRoute,memoryVideos,videosProblem,publishVideos,cleanVideos,noPoster} from './memory-video.mjs';
+import {serveMemoryVideo,serveCaptions,videoUploadRoute,memoryVideos,videosProblem,publishVideos,cleanVideos,noPoster} from './memory-video.mjs';
 import {literaryMemorySearch,literaryMemoryPickerScript} from './lsd-memory-picker.mjs';
 import {literaryStoryEditor} from './lsd-story-edit.mjs';
 import {parseLiteraryIds,readMemoryLinks} from './lsd-memory-links.mjs';
@@ -664,8 +664,8 @@ async function route(req, env, record, setViewer, ctx) {
   const aboutPerson = key => `(p.subject=${key} OR EXISTS(SELECT 1 FROM memory_about ma WHERE ma.post=p.id AND ma.kind='person' AND ma.target=CAST(CAST(${key} AS INTEGER) AS TEXT)))`;
   const aboutTopic = key => `(p.topic=${key} OR EXISTS(SELECT 1 FROM memory_about ma WHERE ma.post=p.id AND ma.kind='topic' AND ma.target=${key}) OR EXISTS(SELECT 1 FROM active_photo_tags pt WHERE pt.post=p.id AND pt.kind='topic' AND pt.target=${key}))`;
   const postVideos = await memoryVideos(db,'WHERE v.post=p.id');
-  const postQuery = `SELECT p.*,(SELECT json_group_array(json_object('id',id,'label',label,'poster',poster IS NOT NULL)) FROM (
-      SELECT id,label,poster FROM ${postVideos} ORDER BY position)) AS videos,r.name AS author_name,${portrait} AS author_portrait,(SELECT title FROM memory_albums WHERE post=p.id) AS album_title,(SELECT cover FROM memory_albums WHERE post=p.id) AS album_cover,t.title AS topic_title,subject.name AS subject_name,
+  const postQuery = `SELECT p.*,(SELECT json_group_array(json_object('id',id,'label',label,'poster',poster IS NOT NULL,'captions',captions)) FROM (
+      SELECT id,label,poster,captions FROM ${postVideos} ORDER BY position)) AS videos,r.name AS author_name,${portrait} AS author_portrait,(SELECT title FROM memory_albums WHERE post=p.id) AS album_title,(SELECT cover FROM memory_albums WHERE post=p.id) AS album_cover,t.title AS topic_title,subject.name AS subject_name,
     EXISTS(SELECT 1 FROM photos ph WHERE ph.submission=p.origin) AS has_legacy_photo,
     (SELECT a.id FROM active_uploads a WHERE a.post=p.id ORDER BY a.id LIMIT 1) AS feed_photo,
     (SELECT json_group_array(json_object('href',href,'label',label,'kind',kind)) FROM (
@@ -747,6 +747,7 @@ async function route(req, env, record, setViewer, ctx) {
       if(!video)return missing();
       return video.poster?servePhoto(env,{object_key:video.poster,type:'image/jpeg'},req,false,ctx):noPoster();
     }
+    if(video&&u.searchParams.has('captions'))return serveCaptions(db,env.MEDIA,videoPath[1]);
     return video?serveMemoryVideo(req,env.MEDIA,video):missing();
   }
   // A classmate's "then to now" video; with a width, its still. Like Then / Now photos, any signed-in member may see it.

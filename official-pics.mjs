@@ -19,7 +19,7 @@ export async function officialAlbum(all, visible, videos) {
   const [posts, photos, clips] = await Promise.all([
     all(`SELECT p.id,p.body,p.created,m.title,m.photo_order FROM posts p LEFT JOIN memory_albums m ON m.post=p.id WHERE ${mine}`),
     all(`SELECT a.id,a.post FROM active_uploads a JOIN posts p ON p.id=a.post WHERE ${mine}`),
-    all(`SELECT v.id,v.label,v.post,v.poster IS NOT NULL AS poster FROM ${videos} v JOIN posts p ON p.id=v.post WHERE ${mine} ORDER BY v.post,v.position`),
+    all(`SELECT v.id,v.label,v.post,v.poster IS NOT NULL AS poster,v.captions FROM ${videos} v JOIN posts p ON p.id=v.post WHERE ${mine} ORDER BY v.post,v.position`),
   ]);
   const parts = posts.map(post => ({id: post.id, created: post.created, photos: [], videos: [], day: dayOf(post.title) || dayOf(post.body),
     part: partOf(post.title), order: new Map(JSON.parse(post.photo_order || '[]').map((id, at) => [id, at]))})).sort(inOrder);
