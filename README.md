@@ -19,6 +19,8 @@ Use Node.js 24 or later.
 node --test
 ```
 
+The tests run on every pull request, on Node 26.
+
 Tests use synthetic classmates, an isolated in-memory SQLite database, and an in-memory photo store. They do not send email or contact production.
 
 The face service has its own tests: `cd face-service && python3 -m unittest`. See [Face tagging](docs/operations.md#face-tagging) for how automatic face tagging is deployed and switched on.

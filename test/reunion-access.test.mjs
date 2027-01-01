@@ -31,6 +31,10 @@ test('host to stage flow keeps nominee reasons private and never shows voting id
   const {call,session,sqlite}=fixture();
   const host=await session(1,'f11'),player=await session(2,'f12');
   sqlite.exec('INSERT INTO reunion_event_access VALUES (1,1),(2,0)');
+  // A voter who is not nominated: their name has no reason to appear on the projector.
+  sqlite.exec("INSERT INTO roster VALUES(3,'Test Voter','D3','TV'); INSERT INTO members(id,role,invited) VALUES(3,'member',1)");
+  const voter=await session(3,'f13');
+  sqlite.exec('INSERT INTO reunion_event_access VALUES (3,0)');
   for(const p of ['/poty/host','/poty/stage'])assert.equal((await call(p,player)).status,404);
   const post=async(cookie,action,version,values={})=>{
     const f=new FormData();
@@ -46,13 +50,17 @@ test('host to stage flow keeps nominee reasons private and never shows voting id
   const state=async()=>JSON.parse(await body(await call('/poty/state',player))).stamp;
   const stamp=await state();
   await post(player,'vote',4,{key:1});
+  await post(voter,'vote',4,{key:1});
   assert.notEqual(await state(),stamp);
   const screen=async()=>body(await call('/poty/stage',host));
-  assert.doesNotMatch(await screen(),/Private host comment|class="py-champ"/);
+  assert.doesNotMatch(await screen(),/Private host comment|data-mode="reveal"|class="ps-champs"/);
   await post(host,'phase',4,{next:'closed'});
-  assert.doesNotMatch(await screen(),/Private host comment|class="py-champ"/);
+  assert.doesNotMatch(await screen(),/Private host comment|data-mode="reveal"|class="ps-champs"/);
   await post(host,'phase',5,{next:'revealed'});
   const html=await screen();
-  assert.match(html,/class="py-champ">Test Admin/);
-  assert.doesNotMatch(html,/Private host comment|Test Classmate/);
+  const champs=html.split('class="ps-champs"')[1].split('ps-confetti')[0];
+  assert.match(champs,/<strong>Test Admin<\/strong><small>2 votes</);
+  assert.doesNotMatch(champs,/Test Classmate/);
+  // Nominees and their scores are shown; reasons and who voted are not.
+  assert.doesNotMatch(html,/Private host comment|Test Voter/);
 });

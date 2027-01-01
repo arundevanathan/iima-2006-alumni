@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {crc32,deflateSync} from 'node:zlib';
 import {fixture,body} from './fixture.mjs';
+// A valid 1x1 greyscale PNG. Each shade is a different picture, so uploads are not dropped as duplicates.
+const chunk=(type,data)=>{const b=Buffer.alloc(data.length+12);b.writeUInt32BE(data.length);b.write(type,4,'ascii');data.copy(b,8);b.writeUInt32BE(crc32(b.subarray(4,-4)),b.length-4);return b;};
+const onePixel=shade=>Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',Buffer.from([0,0,0,1,0,0,0,1,8,0,0,0,0])),chunk('IDAT',deflateSync(Buffer.from([0,shade]))),chunk('IEND',Buffer.alloc(0))]);
 test('memorial is excluded from directory, reunion and sign-in but remains taggable',async()=>{
  const {call,session,sqlite,objects}=fixture();
  sqlite.exec("INSERT INTO roster VALUES(3,'Sachin Kumar Suman','21','Chipko'); INSERT INTO roster_sections VALUES(3,'C'); INSERT INTO reunion_tracker(member,status) VALUES(3,'attending');");
@@ -50,19 +54,22 @@ test('Sachin can be tagged on an individual image and on the entire album',async
  const {call,session,sqlite}=fixture();
  sqlite.exec("INSERT INTO roster VALUES(3,'Sachin Kumar Suman','21','Chipko'); INSERT INTO roster_sections VALUES(3,'C');");
  const author=await session(1,'aaaa'),viewer=await session(2,'bbbb');
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aA1sAAAAASUVORK5CYII=','base64');
  const ids=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()],albumId=crypto.randomUUID();
- for(const id of ids){const f=new FormData();f.set('photo',new File([png],'photo.png',{type:'image/png'}));assert.equal((await call('/compose/photo?id='+id,author,f)).status,200);}
+ for(const [i,id] of ids.entries()){const f=new FormData();f.set('photo',new File([onePixel(i*100)],'photo.png',{type:'image/png'}));assert.equal((await call('/compose/photo?id='+id,author,f)).status,200);}
  const form=new FormData();form.set('id',albumId);form.set('title','Sachin tagged album');for(const id of ids)form.append('photoId',id);
  assert.equal((await call('/compose',author,form)).status,303);
  const url='/posts/'+albumId,media='post/'+ids[1];
+ // The memorial page shows only memories shared about Sachin, not ones he is tagged in; his gallery shows those.
  assert.equal((await call(url,author,{action:'tag-add',tag:'person:3',photo:media})).status,303);
  let html=await body(await call('/people/3',viewer));
  assert.match(html,/D21 · Section C · Class of 2006/);assert.doesNotMatch(html,/1982–2024|A life well remembered|PGP ABM 2006/);
+ assert.doesNotMatch(html,/Sachin tagged album/);
+ html=await body(await call('/gallery?person=3',viewer));
  assert.match(html,new RegExp('data-photo-scope="post/'+ids[1]+'"'));
- assert.match(html,/Photo from Sachin tagged album/);
+ assert.match(html,/Photo from Sachin tagged album/);assert.doesNotMatch(html,/album-collage-3/);
  assert.equal((await call(url,author,{action:'tag-add',tag:'person:3'})).status,303);
- html=await body(await call('/people/3',viewer));assert.match(html,/album-collage-3/);assert.doesNotMatch(html,/data-photo-scope=/);
+ html=await body(await call('/gallery?person=3',viewer));assert.match(html,/album-collage-3/);assert.doesNotMatch(html,/data-photo-scope=/);
+ assert.doesNotMatch(await body(await call('/people/3',viewer)),/Sachin tagged album/);
 });
 
  test('desktop and mobile keep secondary navigation inside More',async()=>{
