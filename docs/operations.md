@@ -115,6 +115,8 @@ Do this only after rolling the Worker back too; the new Worker reads `profile_co
 
 **Memory actions.** Likes, comments, comment edits/deletes, tag accept/remove, unassociate, edit and delete check one authorized, visible post rather than loading the full memory card. A like answers `{liked,likes}` from a single count query. The comments panel reads only comments. Tag-add still loads the full card because it validates photo scope and returns rendered tags.
 
+Deleting a memory asks for confirmation, hides it and shows its author a "Memory deleted" page at the memory's URL with Undo. Delete and undo are recorded in `audit` as `delete-memory` and `undo-delete-memory`; undo works only while the author's deletion is the latest of those and `hide-post`/`restore-post` for that memory, so an admin hide cannot be undone by the author. Undo brings back the photos and comments, and face scanning picks the photos up again in its next batch.
+
 **Profile editor.** With JavaScript, `/profile` saves with `Accept: application/json` and receives `{saved, profile, checks, complete, missing, photos, lifeGenerated, name}`; the editor updates in place and the member stays on the editor with a link to their profile. Without JavaScript the form still redirects to the profile. Then/Now preview URLs carry `&v=` derived from the stored object key, so a replacement is shown at once; existing media cache headers are unchanged.
 
 **Cache invalidation.** `social.js` is versioned in the page (`?v=21`) and cached for five minutes, so browsers pick up the new editor script on their next page load after deploy. No HTML is cached publicly.

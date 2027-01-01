@@ -300,6 +300,11 @@ async function route(req, env, record, setViewer, ctx) {
   )`;
   const seedJoin = `LEFT JOIN profile_seeds s ON s.roster_id=r.id AND ${visibleSeed}`;
   const postVisible = 'p.hidden=0 AND (p.topic IS NULL OR EXISTS(SELECT 1 FROM topics t WHERE t.id=p.topic AND t.hidden=0))';
+  // True while the author's (?2) own deletion of memory ?1 is the latest thing done to it: an admin hide or restore since then
+  // ends the undo. Shared by the "Memory deleted" page and the undo so they cannot drift.
+  const ownDeletion = `EXISTS(SELECT 1 FROM posts p WHERE p.id=?1 AND p.author=?2 AND p.hidden=1
+    AND (SELECT a.action='delete-memory' AND a.actor=?2 FROM audit a WHERE a.target=p.id
+      AND a.action IN ('delete-memory','undo-delete-memory','hide-post','restore-post') ORDER BY a.created DESC,a.rowid DESC LIMIT 1))`;
   const notificationVisible=`(n.sample=1 OR n.kind IN ('catchup_request','catchup_accepted') OR (p.id IS NOT NULL AND ${postVisible}
     AND (n.kind<>'comment' OR EXISTS(SELECT 1 FROM comments c WHERE 'comment-'||c.id=n.anchor AND c.post=p.id AND c.hidden=0))))`;
   const notificationFrom='FROM notifications n LEFT JOIN posts p ON p.id=n.post';
@@ -1763,6 +1768,16 @@ async function route(req, env, record, setViewer, ctx) {
     const key = postMatch[1];
     const f = post ? await data() : null, action = f?.get('action');
     const panel = !post && u.searchParams.get('panel')==='comments';
+    // Before the visible-post lookup: the memory being restored is hidden.
+    if (action==='undo-delete') {
+      const undone = id();
+      await db.batch([
+        sql(`INSERT INTO audit SELECT ?3,?2,'undo-delete-memory',?1,'Undone by author',?4 WHERE ${ownDeletion}`,key,me,undone,now()),
+        sql('UPDATE posts SET hidden=0 WHERE id=?1 AND EXISTS(SELECT 1 FROM audit WHERE id=?2)',key,undone)
+      ]);
+      // Also covers a second press of Undo, when the memory is already back.
+      return await one(`SELECT 1 FROM posts p WHERE p.id=? AND p.author=? AND ${postVisible}`,key,me) ? redirect(path) : missing();
+    }
     // Routine actions and the comments panel need only an authorized, visible post, not its full card.
     const light = panel || (!post && u.searchParams.get('panel')==='tags') || ['like','comment','edit-comment','delete-comment','tag-accept','tag-remove','unassociate','delete','edit'].includes(action);
     const item = light
@@ -1770,7 +1785,10 @@ async function route(req, env, record, setViewer, ctx) {
           EXISTS(SELECT 1 FROM memory_about ma WHERE ma.post=p.id AND ma.kind='person' AND ma.target=CAST(CAST(? AS INTEGER) AS TEXT)) AS is_about_me
           FROM posts p JOIN roster r ON r.id=p.author LEFT JOIN topics t ON t.id=p.topic WHERE p.id=? AND ${postVisible}`,me,key)
       : (await posts('p.id=?',[key],1))[0];
-    if (!item) return missing();
+    if (!item) {
+      if (!post && !u.searchParams.has('panel') && await one(`SELECT 1 WHERE ${ownDeletion}`,key,me)) return show('Memory deleted',page.memoryDeleted(path));
+      return missing();
+    }
     const origin=await faceSchema(db)?'pt.origin':"'manual'";
     const photoLinks=()=>all(`SELECT pt.media,pt.kind,'/people/'||r.id AS href,r.name AS label,${origin} AS origin,r.id AS member
       FROM active_photo_tags pt JOIN roster r ON r.id=pt.target WHERE pt.post=? AND pt.kind='person'
@@ -1870,8 +1888,12 @@ async function route(req, env, record, setViewer, ctx) {
       await run("DELETE FROM memory_about WHERE post=? AND kind='person' AND target=?",key,String(me));
       await markRefs(env,me);
     } else if (action==='delete' && item.author===me) {
-      await db.batch([sql('UPDATE posts SET hidden=1 WHERE id=?',key),...await forgetPostFaces(db,key)]);
-      return redirect('/');
+      // The audit row is what allows the undo; it is not written if an admin hid the memory a moment ago.
+      await db.batch([
+        sql("INSERT INTO audit SELECT ?1,?2,'delete-memory',?3,'Deleted by author',?4 WHERE EXISTS(SELECT 1 FROM posts WHERE id=?3 AND author=?2 AND hidden=0)",id(),me,key,now()),
+        sql('UPDATE posts SET hidden=1 WHERE id=?',key),...await forgetPostFaces(db,key)
+      ]);
+      return redirect(path);
     } else if (action==='edit' && item.author===me) {
       const body = str(f,'body');
       if (body) await run('UPDATE posts SET body=? WHERE id=?',body,key);
