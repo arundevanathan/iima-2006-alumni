@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Run tests
+        run: git ls-files -z '*.test.mjs' ':!:test/galaxy-speed.test.mjs' | xargs -0 node --test
+      # Measures wall-clock time, so it can fail on a slow shared machine.
+      - name: Speed checks (informational)
+        run: node --test test/galaxy-speed.test.mjs
+        continue-on-error: true
