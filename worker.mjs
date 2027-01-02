@@ -111,7 +111,9 @@ const hash = async value => Array.from(new Uint8Array(await crypto.subtle.digest
   typeof value === 'string' ? encoder.encode(value) : value)), byte => byte.toString(16).padStart(2, '0')).join('');
 const cookie = (token, age) => `__Host-alumni=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}`;
 const redirect = (url, headers = {}) => new Response(null, {status:303, headers:{Location:url,...headers}});
-const missing = () => new Response('Page unavailable', {status:404});
+// Remembered so that only these 404s, never another module's own, can become the friendly page for a browser.
+const plainMisses = new WeakSet();
+const missing = () => { const response=new Response('Page unavailable', {status:404}); plainMisses.add(response); return response; };
 const invalid = message => new Response(message, {status:400});
 const json = (data,status=200) => Response.json(data,{status});
 // Same-site paths only. Control characters are refused too: browsers drop tabs from URLs, so "/\t/evil.example"
@@ -153,7 +155,7 @@ export default {
   async fetch(request, env, ctx) {
     try {
       const path=new URL(request.url).pathname;
-      let viewer=null, renewedSession=null;
+      let viewer=null, renewedSession=null, notFoundPage=null;
       const record=(event,member,path)=>{
         const write=env.DB.prepare('INSERT INTO site_events(occurred,member,event,path) VALUES(?,?,?,?)')
           .bind(now(),member,event,path).run().catch(()=>{});
@@ -163,7 +165,15 @@ export default {
       let response = await route(request, env, record, (member, renewed)=>{
         viewer=member;
         renewedSession=renewed;
-      }, ctx);
+      }, ctx, render=>{notFoundPage=render;});
+      // Done before the preview label and theme steps so they apply to this page too. Any failure keeps the plain 404.
+      if (notFoundPage && plainMisses.has(response) && response.status===404 && request.method==='GET' &&
+          request.headers.get('Accept')?.includes('text/html')) {
+        try {
+          const page=await notFoundPage();
+          response=new Response(page.body,{status:404,headers:page.headers});
+        } catch (error) { console.error('not found page',error?.message); }
+      }
       if (env.PREVIEW_LABEL && response.headers.get('Content-Type')?.includes('text/html')) {
         const html=(await response.text()).replace(/<body\b[^>]*>/,tag=>tag+'<div role="note" style="padding:6px 12px;text-align:center;background:#e4c08a;color:#0e2f45;font:600 12px/1.4 sans-serif">'+escape(env.PREVIEW_LABEL)+'</div>');
         response=new Response(html,{status:response.status,headers:response.headers});
@@ -213,7 +223,7 @@ async function eventAsset(env,name) {
   }});
 }
 
-async function route(req, env, record, setViewer, ctx) {
+async function route(req, env, record, setViewer, ctx, setNotFoundPage) {
   const u = new URL(req.url), path = u.pathname, post = req.method === 'POST';
   const db = env.DB;
   // The isolated preview is invitation-only; no production account or resources are used.
@@ -361,10 +371,13 @@ async function route(req, env, record, setViewer, ctx) {
   ]).then(([profile,unread])=>{member.portrait=profile?.portrait;member.unread=unread.total;});
   async function renderPage(title,body,who,options) {
     if (!who || who!==member) return render(title,body,who,options);
-    const [features,,sharePreview]=await Promise.all([loadFeatureNav(),!post&&loadChrome(),shareFor(path)]);
+    const [features,,sharePreview]=await Promise.all([loadFeatureNav(),!post&&loadChrome(),shareFor(options?.sharePath??path)]);
     return render(title,body,who,{...options,features,sharePreview});
   }
   const show = (title,body) => renderPage(title,body,member);
+  // One page for every missing(), including pages this viewer may not open: nothing in it may come from the address.
+  setNotFoundPage(()=>renderPage('We couldn’t find that page','<p>The link may be old, or the page may have moved.</p>'
+    +'<p><a href="/">Home</a> · <a href="/memories">Memories</a></p>',member,{sharePath:''}));
   const data = () => req.formData();
   const mailHelp = 'mailto:s.tahseen.q@gmail.com,arun.devanathan@gmail.com?subject=IIMA%20Class%20of%202006%20roster%20email&body=Name%3A%0ADorm%20Number%3A%0ADorm%20Name%3A%0ACorrect%20Email%20ID%3A';
   const rosterEmail = key => one(`SELECT email FROM reminder_contacts c WHERE batchmate_id=? AND NOT EXISTS(SELECT 1 FROM roster r WHERE r.id=c.batchmate_id AND lower(trim(r.name))='sachin kumar suman') AND trim(email) LIKE '%_@_%._%' AND
