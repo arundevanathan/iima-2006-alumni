@@ -2,10 +2,16 @@ import {videoScript} from './video-client.mjs';
 import {photoScript} from './photo-client.mjs';
 import {winnersClient} from './winners-banner.mjs';
 
+// An empty post: nothing chosen and no text. A title alone is still empty, as on the server.
+export const composeScript = String.raw`
+const emptyPost = (draft, body) => !draft.photos.length && !draft.videos.length && !String(body).trim();
+`;
+
 export const socialScript = String.raw`
 (function socialInteractions(){
   ${videoScript}
   ${photoScript}
+  ${composeScript}
   offerAllPhotos(document);
   // Captions are on when a video is first played; the player's own button turns them off. They are only fetched then,
   // so a page of many videos stays light.
@@ -291,6 +297,7 @@ ${winnersClient}
   const redrawPhotos=form=>{
     const draft=drafts.get(form);
     const {photos}=draft;
+    form.querySelector('[data-remove-selected]').hidden=!photos.length;
     const album=photos.length>1||form.hasAttribute('data-album-edit');
     const title=form.querySelector('[data-album-title]');
     title.hidden=!album;form.elements.title.required=album;
@@ -765,6 +772,12 @@ ${winnersClient}
       const status=form.querySelector('[data-compose-status]');
       const button=form.querySelector('button[type=submit]');
       if(drafts.get(form).photoProblem){status.textContent=drafts.get(form).photoProblem+' Press Publish again to go ahead.';drafts.get(form).photoProblem='';delete form.dataset.saving;return;}
+      const current=drafts.get(form);
+      if(!current.publishedUrl&&emptyPost(current,form.elements.body.value)){
+        status.textContent='Write something or add a photo first.';delete form.dataset.saving;
+        if(current.publishFailed){current.publishFailed=false;redrawPhotos(form);}
+        form.elements.body.focus();return;
+      }
       button.disabled=true;
       try{
         const draft=drafts.get(form), data=new FormData(form);
@@ -787,7 +800,6 @@ ${winnersClient}
         await persistDraft(form).catch(()=>{});
         const progress=form.querySelector('[data-upload-progress]');progress.hidden=false;progress.max=draft.photos.length||1;progress.value=draft.photos.filter(p=>p.uploaded).length;
         data.delete('images');
-        if(!draft.photos.length&&!draft.videos.length&&!String(data.get('body')).trim())throw new Error('Add a photo or video, or write a memory.');
         const picker=form.elements.images;
         picker.disabled=true;
         form.querySelectorAll('input,textarea,button:not([type=submit])').forEach(control=>{control.disabled=true;});
