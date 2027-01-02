@@ -234,6 +234,11 @@ export const siteCSS = `
   .alumni-home .lsd-teaser .lsd-action{position:static}
   .alumni-home .lsd-teaser .lsd-action::after{content:"";position:absolute;inset:0;z-index:2}
   .alumni-home .lsd-teaser:focus-within{outline:2px solid var(--brick-fired);outline-offset:3px}
+  .skip-link{position:fixed;top:.5rem;left:.5rem;z-index:100;display:inline-flex;align-items:center;min-height:44px;padding:.4rem 1rem;background:var(--paper);color:var(--ink);border:2px solid var(--brick);border-radius:var(--r-sm);font-weight:600;transform:translateY(-200%);transition:none}
+  .skip-link:focus{transform:none}
+  main:focus{outline:none}
+  .member-site #main{scroll-margin-top:calc(var(--mast-height) + 4px)}
+  .visually-hidden{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
   ${mobileNavCSS}
   ${memorialCSS}
@@ -264,7 +269,7 @@ export function render(title,body,member,{home=false,active=null,features,shareP
     <details class="account"><summary aria-label="My profile menu">${portrait(member,false)}</summary>
       <div class="account-menu">${link('/people/'+member.id,'View profile')}
       ${member.role==='admin'?link('/admin','Admin View'):''}${themeSwitch('in-menu')}${form('/logout','','Log out')}</div></details></nav>`:'';
-  return new Response(`<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(title)} · IIMA ’06</title><link rel="icon" href="/campus/logo.png"><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>${shareMeta(sharePreview)}<link rel="stylesheet" href="${siteStylesheet}"><body class="${home?'home ':''}${member?'member-site has-mobile-nav ':''}page-${slug}${banded?' page-band':''}"><header class="bar"><div class="mast"><a class="wordmark" href="/" aria-label="IIMA Class of 2006, home"><img src="/campus/logo.png" alt=""><span class="wm-iima">IIMA</span><span class="wm-class">Class of 2006</span></a>${nav}</div></header><main>${home?'':'<h1>'+e(title)+'</h1>'}${body}</main>${footer}${member?mobileNavigation(current,features):''}${member?'<script data-member="'+member.id+'" src="/social.js?v=32" defer></script>':''}</body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+  return new Response(`<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${e(title)} · IIMA ’06</title><link rel="icon" href="/campus/logo.png"><link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/source-sans-3.woff2" as="font" type="font/woff2" crossorigin>${shareMeta(sharePreview)}<link rel="stylesheet" href="${siteStylesheet}"><body class="${home?'home ':''}${member?'member-site has-mobile-nav ':''}page-${slug}${banded?' page-band':''}"><a class="skip-link" href="#main">Skip to content</a><header class="bar"><div class="mast"><a class="wordmark" href="/" aria-label="IIMA Class of 2006, home"><img src="/campus/logo.png" alt=""><span class="wm-iima">IIMA</span><span class="wm-class">Class of 2006</span></a>${nav}</div></header><main id="main" tabindex="-1">${home?'':'<h1>'+e(title)+'</h1>'}${body}</main>${footer}${member?mobileNavigation(current,features):''}${member?'<script data-member="'+member.id+'" src="/social.js?v=32" defer></script>':''}</body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 }
 export function whatsappRequirements(details, photos={}) {
   return [['dorm','Dorm number'],['nickname','Dorm name'],['city','Current city'],['life','Life, Lately'],['family','Family']]
@@ -368,10 +373,10 @@ export const page={
     });`,
   // Winners first, then a compact welcome, then straight into memories.
   home(rows,next,key,me,{unlock=[],nudge=false,winners='',fundraising=''}={}){
-    return `<div class="alumni-home">${winners}
+    return `<div class="alumni-home"><h1 class="visually-hidden">${reunionTitle}</h1>${winners}
       <section class="campus-hero">
       <div class="hero-art">${reunionArt}${countdown()?`<a class="seal-link" href="/reunion">${countdown()}</a>`:''}</div>
-      <div><h1 class="reunion-title" aria-label="${reunionTitle}">${titleCreative()}</h1>
+      <div><div class="reunion-title" aria-hidden="true">${titleCreative()}</div>
       <div class="hero-actions"><a class="cta cta-primary" href="/compose" data-compose-open>Share a memory</a><a class="cta cta-quiet" href="/people/${me}">Edit profile</a></div>
       </div></section>
       ${fundraising}

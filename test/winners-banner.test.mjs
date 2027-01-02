@@ -31,7 +31,7 @@ test('home rolls the T-Nite placings and only the POTY winners a host has reveal
   assert.match(html,/<ul aria-hidden="true" data-winners-copy hidden>[\s\S]*tabindex="-1"/);
   const order=['class="winners"','class="campus-hero"','class="giving-teaser"','class="home-memories"'].map(part=>html.indexOf(part));
   assert.ok(order[0]>0&&order.every((at,i)=>!i||order[i-1]<at),'winners, welcome, giving, memories');
-  const main=html.match(/<main>[\s\S]*<\/main>/)[0];
+  const main=html.match(/<main id="main" tabindex="-1">[\s\S]*<\/main>/)[0];
   assert.doesNotMatch(main,/Taj Amer|Freshly completed|looking to catch up|Who did I hang with|Literary Symposium|Remembering Sachin/);
   const hero=html.match(/<section class="campus-hero">[\s\S]*?<\/section>/)[0];
   assert.match(hero,/<div class="hero-actions"><a[^>]+data-compose-open>Share a memory<\/a><a[^>]+href="\/people\/2">Edit profile<\/a><\/div>/);

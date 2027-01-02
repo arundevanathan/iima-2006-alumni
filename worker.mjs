@@ -1133,6 +1133,8 @@ async function route(req, env, record, setViewer, ctx) {
   const literaryPath=path.match(/^\/lsd(?:\/([a-z0-9-]{1,90})(\/edit)?)?$/);
   if(literaryPath){
     const [,slug,editing]=literaryPath;
+    // LSD writing screens bring their own <h1>, like the other LSD pages.
+    const showLsd = (title,body) => renderPage(title,body,member,{home:true,active:'/lsd'});
     const pickerRoute=['cover-search','cover-picker-js','memory-search','memory-picker-js'].includes(slug);
     if(!editing && (pickerRoute||['contribute','review'].includes(slug))){
       const access=await one(`SELECT s.audience, EXISTS(SELECT 1 FROM literary_reviewers WHERE member=?) AS editor
@@ -1146,7 +1148,7 @@ async function route(req, env, record, setViewer, ctx) {
         if(post||!accessible)return missing();
         return slug==='memory-search'?literaryMemorySearch({req,all,accessible}):literaryMemoryPickerScript();
       }
-      return await literaryActions({path,post,req,me,db,one,all,sql,show,redirect,missing,invalid,
+      return await literaryActions({path,post,req,me,db,one,all,sql,show:showLsd,redirect,missing,invalid,
         editor:issueAllowed&&!!access.editor,accessible}) ?? missing();
     }
     if(post&&!editing)return missing();
@@ -1185,7 +1187,7 @@ async function route(req, env, record, setViewer, ctx) {
     if(editing){
       if(!article.canEdit)return missing();
       if(!post)article.linkedMemories=await readMemoryLinks(all,article.linkIds);
-      return literaryStoryEditor({req,post,article,canEdit:true,me,admin,db,one,all,sql,show,redirect,missing,invalid});
+      return literaryStoryEditor({req,post,article,canEdit:true,me,admin,db,one,all,sql,show:showLsd,redirect,missing,invalid});
     }
     const [photos,links,entries]=await Promise.all([
       summary.legacy_gallery?literaryPhotos(all,article):[],readMemoryLinks(all,article.linkIds),
