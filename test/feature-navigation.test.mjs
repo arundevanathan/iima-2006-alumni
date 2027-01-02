@@ -50,7 +50,7 @@ test('private menu tabs follow access, without widening author or admin access',
   article(sqlite);
   sqlite.exec("INSERT INTO literary_review_articles VALUES('memoir'); INSERT INTO tnite_reviewers VALUES(1);");
   const home=await body(await call('/',editor,null,{Accept:'text/html'}));
-  assert.match(home,/<main>[\s\S]*href="\/tnite"/);
+  assert.match(home,/<main id="main" tabindex="-1">[\s\S]*href="\/tnite"/);
   links(home,{lsd:true});
   links(await body(await call('/people',editor)),{lsd:true});
   links(await body(await call('/lsd',editor)),{lsd:true,active:'lsd'});
@@ -100,7 +100,7 @@ test('published features appear independently and follow changes to state',async
 test('Memories opens with a link to Photos of you',async()=>{
   const {call,session}=fixture();
   const html=await body(await call('/memories',await session(2,'f600')));
-  assert.match(html.split('<main>')[1],/^<h1>Memories<\/h1><a class="your-photos-link" href="\/photos-of-you">/);
+  assert.match(html.split('<main id="main" tabindex="-1">')[1],/^<h1>Memories<\/h1><a class="your-photos-link" href="\/photos-of-you">/);
 });
 
 test('pages left out of the menu still open directly, and organisers keep their review link',async()=>{
