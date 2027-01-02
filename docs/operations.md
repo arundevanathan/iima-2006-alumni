@@ -149,7 +149,7 @@ more (`FACE_BAR` in `faces.mjs`) becomes a photo tag with `origin='auto'`. Desig
 - `off`: nothing is scanned, queued or shown.
 - `shadow`: photos are scanned and matched, but nobody is tagged or notified. Admins see the would-be tags at
   `/admin/faces`, lowest scores first.
-- `on`: matches become tags, and each person gets one "We found you in N photos" notification per batch.
+- `on`: matches become tags, and each person gets at most one unread "We found you in N photos" notification per India-time day; later finds that day are added to it.
 
 **Who is matched.** Every member who has uploaded their own profile picture; nobody is asked. Their Then/Now photos
 and their approved seed portrait are used as extra reference faces. "Not me" on a photo removes that tag for good and
@@ -191,7 +191,8 @@ references for a rebuild). Every 15 minutes (cron `*/15 * * * *`) the Worker:
    face, then sends each person one summary notification. Your own uploads are tagged but not counted.
 A large album can take longer than 15 minutes to scan, so the next run may queue the same photos or people again; a
 job for a photo already scanned, or for someone rebuilt after the job was queued, does nothing. Matches found after a
-run's finish job go out with the next run's notifications, so a person can get more than one summary for one album.
+run's finish job go out with the next run's notifications: they are added to that day's notification if it is still
+unread, so a person can still get more than one summary for one album (after reading it, or past India midnight).
 With nothing new, a run only reads the database: the container starts only when there are photos or people to do.
 **Tags on a whole memory.** When a memory has exactly one photo, a tag on the memory (written about someone, an
 @-tag, or an accepted tag) counts as a tag on that photo: it shows in that person's "Photos of you", and, if the photo

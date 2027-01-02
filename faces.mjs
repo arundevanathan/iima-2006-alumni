@@ -356,8 +356,16 @@ export async function writeMatches(env, matches, notify = 'later') {
   return written;
 }
 
-// One "We found you in N photos" per member for automatic tags they haven't been told about. Your own uploads are
-// tagged but not counted. Runs at the end of each batch and after publishing.
+// Matches not yet announced to member ?1. Your own uploads are tagged but not counted.
+const UNTOLD = `FROM active_face_matches m JOIN posts p ON p.id=m.post
+  WHERE m.member=?1 AND m.state='auto' AND m.notified=0 AND p.author<>m.member`;
+const NEWEST = column => `(SELECT ${column} ${UNTOLD} ORDER BY p.created DESC,m.media LIMIT 1)`;
+// The member's unread "found you" row from the same India-time day as ?3 (seconds), if there is one.
+const TODAYS = `SELECT id FROM notifications WHERE recipient=?1 AND is_read=0 AND sample=0 AND event_key LIKE 'found-all:%'
+  AND date(created+19800,'unixepoch')=date(?3+19800,'unixepoch') ORDER BY created DESC,id DESC LIMIT 1`;
+
+// One unread "We found you in N photos" per member per India-time day for automatic tags they haven't been told
+// about: later finds the same day are added to it. Runs at the end of each batch and after publishing.
 export async function summarise(env, member = null) {
   const db = env.DB;
   if (faceMode(env) !== 'on' || !await faceSchema(db)) return 0;
@@ -365,20 +373,27 @@ export async function summarise(env, member = null) {
   const extra = member === null ? [] : [member];
   const pending = await rows(db, `SELECT m.member,count(*) AS n FROM active_face_matches m JOIN posts p ON p.id=m.post
     WHERE m.state='auto' AND m.notified=0 AND p.author<>m.member${who} GROUP BY m.member`, ...extra);
-  const stamp = Date.now();
-  for (const {member: person, n} of pending) {
-    const newest = await first(db, `SELECT m.post,m.media FROM active_face_matches m JOIN posts p ON p.id=m.post
-      WHERE m.member=? AND m.state='auto' AND m.notified=0 AND p.author<>m.member ORDER BY p.created DESC,m.media LIMIT 1`, person);
-    // The insert only happens if the matches are still unnotified when this batch runs, so two summaries running at
-    // once (Publish pressed twice, or Publish during a batch) send one notification, not two.
+  const stamp = Date.now(), seconds = Math.floor(stamp / 1000);
+  for (const {member: person} of pending) {
+    // The count and the newest photo are read inside the batch, and only while matches are still unnotified. So two
+    // summaries running at once (Publish pressed twice, or Publish during a batch) count each match once, and
+    // matches found since the read above are included. The insert is skipped when the update has a row to add to.
     await db.batch([
-      q(db, `INSERT OR IGNORE INTO notifications(recipient,actor,kind,post,anchor,event_key) SELECT ?,NULL,'mention',?,?,?
-        WHERE EXISTS(SELECT 1 FROM face_matches WHERE member=? AND state='auto' AND notified=0)`,
-        person, newest.post, anchorFor(newest.media), `found-all:${n}:${stamp}`, person),
+      q(db, `UPDATE notifications SET
+        event_key='found-all:'||(CAST(substr(event_key,11) AS INTEGER)+(SELECT count(*) ${UNTOLD}))||':'||CAST(?2 AS INTEGER),
+        post=${NEWEST('m.post')},anchor=${NEWEST("'photo-'||replace(m.media,'/','-')")},created=?3
+        WHERE id=(${TODAYS}) AND EXISTS(SELECT 1 ${UNTOLD})`, person, stamp, seconds),
+      q(db, `INSERT OR IGNORE INTO notifications(recipient,actor,kind,post,anchor,event_key,created)
+        SELECT ?1,NULL,'mention',${NEWEST('m.post')},${NEWEST("'photo-'||replace(m.media,'/','-')")},
+          'found-all:'||(SELECT count(*) ${UNTOLD})||':'||CAST(?2 AS INTEGER),?3
+        WHERE EXISTS(SELECT 1 ${UNTOLD}) AND NOT EXISTS(${TODAYS})`, person, stamp, seconds),
       q(db, `UPDATE face_matches SET notified=1 WHERE member=? AND state='auto' AND notified=0`, person),
     ]);
   }
-  await q(db, `UPDATE face_matches SET notified=1 WHERE state='auto' AND notified=0${member === null ? '' : ' AND member=?'}`, ...extra).run();
+  // Clear what is never announced (own uploads, removed photos). A match that arrived during this run stays for the next.
+  await q(db, `UPDATE face_matches SET notified=1 WHERE state='auto' AND notified=0${member === null ? '' : ' AND member=?'}
+    AND NOT EXISTS(SELECT 1 FROM active_face_matches m JOIN posts p ON p.id=m.post
+      WHERE m.member=face_matches.member AND m.media=face_matches.media AND p.author<>m.member)`, ...extra).run();
   return pending.length;
 }
 

@@ -339,6 +339,20 @@ ${paras}</div></div>
     ${own?ownerForm('iimages-hide','Hide my 2006 write-up'):isAdmin?adminForm('iimages-hide','Hide this 2006 write-up'):''}</section>`;
 }
 
+const foundAllCount = n => Number(n.event_key.split(':')[1]);
+// One found-all card per India-time day. Rows arrive newest first, so the card keeps the newest row's id, photo and
+// time, carries the day's total, and is unread if any of its rows is. Test rows and other kinds are left alone.
+export function groupFoundAll(rows) {
+  const days = new Map(), out = [];
+  for (const n of rows) {
+    if (n.sample || !n.event_key?.startsWith('found-all:')) { out.push(n); continue; }
+    const day = Math.floor((n.created + 19800) / 86400), card = days.get(day);
+    if (!card) { const first = {...n, found_total: foundAllCount(n)}; days.set(day, first); out.push(first); continue; }
+    card.found_total += foundAllCount(n);
+    if (!n.is_read) card.is_read = 0;
+  }
+  return out;
+}
 export const page={
   socialScript,
   pickerScript:`const box=document.querySelector('#name-search'); const results=document.querySelector('#name-results'); let revision=0;
@@ -756,7 +770,8 @@ export const page={
         const body=['Shared a yearbook photo.','Shared a photo.','Shared a video.'].includes(n.memory_text)?'':n.memory_text;
         const photo=n.anchor.startsWith('photo-');
         const found=n.event_key?.startsWith('found:'), foundAll=n.event_key?.startsWith('found-all:');
-        const foundLabel=foundAll?`We found you in ${Number(n.event_key.split(':')[1])} photo${Number(n.event_key.split(':')[1])===1?' or video':'s and videos'}`
+        const total=foundAll?n.found_total??foundAllCount(n):0;
+        const foundLabel=foundAll?`We found you in ${total} photo${total===1?' or video':'s and videos'}`
           :found?(n.found_count>1?`You're in ${n.found_count} photos`:`You're in a photo`):'';
         const summary=n.comment_text||body;
         return `<article class="notification-card${n.is_read?'':' new'}">

@@ -31,7 +31,7 @@ import {galleryParts,galleryZip} from './gallery-download.mjs';
 import {transitionOf} from './transitions.mjs';
 import {OFFICIAL_AUTHOR, asOfficialAlbum, officialAlbum, officialCard} from './official-pics.mjs';
 import {isMemorial, loadTribute, memorialPhotos} from './memorial.mjs';
-import { render, signIn, page, form, field, escape, whatsappRequirements, whatsappUnlock, reunionCatchups, siteCSS, siteCSSVersion } from './views.mjs';
+import { render, signIn, page, form, field, escape, whatsappRequirements, whatsappUnlock, reunionCatchups, groupFoundAll, siteCSS, siteCSSVersion } from './views.mjs';
 import { fonts } from './fonts.mjs';
 import { whatsappRoute } from './whatsapp.mjs';
 export { FaceContainer } from './faces.mjs';
@@ -298,10 +298,13 @@ async function route(req, env, record, setViewer, ctx) {
       JOIN photos ph ON ph.submission=json_extract(j.value,'$.submission') AND ph.object_key=json_extract(j.value,'$.key')
       WHERE y.member=r.id AND ph.slot='then' ORDER BY j.key LIMIT 1)
   )`;
+  // A found-all row for several finds outlives the memory it points at: the other finds are still there. The inbox
+  // must then show nothing from that memory. A row for a single find goes with its memory.
+  const severalFinds = "(n.event_key LIKE 'found-all:%' AND n.event_key NOT LIKE 'found-all:1:%')";
   const seedJoin = `LEFT JOIN profile_seeds s ON s.roster_id=r.id AND ${visibleSeed}`;
   const postVisible = 'p.hidden=0 AND (p.topic IS NULL OR EXISTS(SELECT 1 FROM topics t WHERE t.id=p.topic AND t.hidden=0))';
   const notificationVisible=`(n.sample=1 OR n.kind IN ('catchup_request','catchup_accepted') OR (p.id IS NOT NULL AND ${postVisible}
-    AND (n.kind<>'comment' OR EXISTS(SELECT 1 FROM comments c WHERE 'comment-'||c.id=n.anchor AND c.post=p.id AND c.hidden=0))))`;
+    AND (n.kind<>'comment' OR EXISTS(SELECT 1 FROM comments c WHERE 'comment-'||c.id=n.anchor AND c.post=p.id AND c.hidden=0))) OR ${severalFinds})`;
   const notificationFrom='FROM notifications n LEFT JOIN posts p ON p.id=n.post';
   // Preview entries keep published=0, so older releases cannot expose them after a rollback.
   const literaryVisible=`EXISTS(SELECT 1 FROM literary_access s WHERE s.id=1
@@ -357,7 +360,8 @@ async function route(req, env, record, setViewer, ctx) {
   let chrome;
   const loadChrome = () => chrome ||= Promise.all([
     one(`SELECT ${portrait} AS portrait FROM roster r ${seedJoin} WHERE r.id=?`,+pilot,member.id),
-    one(`SELECT count(*) AS total ${notificationFrom} WHERE n.recipient=? AND n.is_read=0 AND ${notificationVisible}`,member.id)
+    // Several unread found-all rows from one India-time day are one card, so they count once.
+    one(`SELECT count(DISTINCT CASE WHEN n.sample=0 AND n.event_key LIKE 'found-all:%' THEN date(n.created+19800,'unixepoch') ELSE n.id END) AS total ${notificationFrom} WHERE n.recipient=? AND n.is_read=0 AND ${notificationVisible}`,member.id)
   ]).then(([profile,unread])=>{member.portrait=profile?.portrait;member.unread=unread.total;});
   async function renderPage(title,body,who,options) {
     if (!who || who!==member) return render(title,body,who,options);
@@ -1910,13 +1914,15 @@ async function route(req, env, record, setViewer, ctx) {
       const item=await one(`SELECT n.id,n.post,n.anchor,n.kind,n.actor,n.event_key ${notificationFrom}
         WHERE n.id=? AND n.recipient=? AND ${notificationVisible}`,opened,me);
       if(!item)return missing();
-      await run('UPDATE notifications SET is_read=1 WHERE id=? AND recipient=?',opened,me);
+      // Opening one found-all card clears all unread found-all rows, from every day, because they all open the same page.
+      if (item.event_key.startsWith('found-all:')) await run("UPDATE notifications SET is_read=1 WHERE recipient=? AND is_read=0 AND event_key LIKE 'found-all:%'",me);
+      else await run('UPDATE notifications SET is_read=1 WHERE id=? AND recipient=?',opened,me);
       if (item.kind==='catchup_request') return redirect('/people/'+me+'#meet');
       if (item.kind==='catchup_accepted') return redirect('/people/'+item.actor);
       if (item.event_key.startsWith('found-all:')) return redirect('/photos-of-you');
       return redirect(item.post?'/posts/'+encode(item.post)+(item.anchor?'#'+encode(item.anchor):''):path);
     }
-    const rows=await all(`SELECT n.*,r.name AS actor_name,${portrait} AS actor_portrait,
+    const rows=await all(`SELECT n.*,(p.id IS NOT NULL AND ${postVisible}) AS post_visible,r.name AS actor_name,${portrait} AS actor_portrait,
       w.request_id AS meet_request,w.accepted_at AS meet_accepted,
       p.body AS memory_text,a.title AS album_title,c.body AS comment_text,
       ${await faceSchema(db)?`(SELECT count(*) FROM photo_tags ft WHERE ft.post=n.post AND ft.kind='person' AND ft.target=CAST(n.recipient AS TEXT) AND ft.origin='auto')`:'0'} AS found_count,
@@ -1935,8 +1941,11 @@ async function route(req, env, record, setViewer, ctx) {
       LEFT JOIN memory_albums a ON a.post=p.id
       LEFT JOIN comments c ON n.kind='comment' AND c.id=substr(n.anchor,9) AND c.post=p.id AND c.hidden=0
       WHERE n.recipient=? AND ${notificationVisible}
-      ORDER BY n.created DESC,n.id DESC LIMIT 100`,+pilot,me);
-    return show('Notifications',page.notifications(rows,me,(await whatsappCompletion()).every(check=>check.complete)));
+      ORDER BY n.created DESC,n.id DESC LIMIT 300`,+pilot,me);
+    // Nothing from a memory that is hidden or gone may reach the page.
+    const shown=rows.map(n=>n.post_visible||!(n.post||n.event_key.startsWith('found-all:'))?n
+      :{...n,post:null,anchor:'',memory_text:null,album_title:null,comment_text:null,preview_media:null,found_count:0});
+    return show('Notifications',page.notifications(groupFoundAll(shown).slice(0,100),me,(await whatsappCompletion()).every(check=>check.complete)));
   }
   if(path==='/admin/memory-wall-studio.js'){
     if(!admin||post)return missing();
